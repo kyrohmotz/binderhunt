@@ -14084,6 +14084,16 @@
       "source": "tcgplayer",
       "eur": 7.81,
       "at": "2026-11-28T16:38:20Z"
+    },
+    "2026-12-01": {
+      "id": "sv07-148",
+      "price": 83.95,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 72.68,
+      "at": "2026-11-29T16:43:56Z"
     }
   }
 }
