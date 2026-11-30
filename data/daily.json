@@ -14087,13 +14087,23 @@
     },
     "2026-12-01": {
       "id": "sv07-148",
-      "price": 83.95,
+      "price": 85.41,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 72.68,
-      "at": "2026-11-29T16:43:56Z"
+      "at": "2026-11-30T20:50:36Z"
+    },
+    "2026-12-02": {
+      "id": "col1-6",
+      "price": 33.28,
+      "variant": "reverse-holofoil",
+      "printing": "Reverse Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 89.96,
+      "at": "2026-11-30T20:50:36Z"
     }
   }
 }
