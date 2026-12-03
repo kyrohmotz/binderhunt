@@ -6,7 +6,7 @@
    index.html, js, or css. Any change to this file is a new worker: it
    calls skipWaiting immediately and takes over, and the page asks before
    it reloads. */
-const VERSION = "bh-26";
+const VERSION = "bh-27";
 const SHELL = "bh-shell-" + VERSION;
 const DATA = "bh-data-" + VERSION;
 const IMG = "bh-img-" + VERSION;
@@ -47,6 +47,7 @@ const SHELL_FILES = [
   "js/binder-turn.js",
   "js/card-inspect.js",
   "js/gems.js",
+  "js/art.js",
   "js/share.js",
   "js/themed-binders.js",
   "js/browse.js",
@@ -360,6 +361,25 @@ async function fontCache(request) {
   }
 }
 
+function tellImageHost(url, status) {
+  const host = url && url.hostname;
+  if (!host) return;
+  const payload = { type: "bh-img-host", host: host, status: status };
+  self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
+    clients.forEach(client => {
+      try { client.postMessage(payload); } catch (e) {}
+    });
+  }).catch(() => {});
+}
+
+/* A 5xx or a dropped connection is the host, not one missing card.
+   The page skips that host for a few minutes. 404 still fails the image
+   and is never stored. Opaque no-cors successes (status 0) stay, because
+   that is how a file without CORS headers still paints. */
+function imageFailure(response) {
+  return !response || response.status >= 400;
+}
+
 async function imageCache(event, request) {
   const hit = await cached(IMG, request);
   if (hit) {
@@ -376,6 +396,8 @@ async function imageCache(event, request) {
   /* A network error makes the page fall back to its own placeholder, which
      fits wherever the image sits (the binder has a dark one). */
   if (offlineNow()) return Response.error();
+  let imageUrl;
+  try { imageUrl = new URL(request.url); } catch (e) { imageUrl = null; }
   if (!corsRefused.has(request.url)) {
     try {
       const response = await fetch(request.url, { mode: "cors", credentials: "omit", redirect: "follow" });
@@ -383,6 +405,8 @@ async function imageCache(event, request) {
         await putLimited(IMG, request, response.clone(), IMG_CAP);
         return response;
       }
+      if (response && response.status >= 500) tellImageHost(imageUrl, response.status);
+      if (imageFailure(response)) return Response.error();
       return response;
     } catch (e) {
       noteCorsRefused(request.url);
@@ -390,8 +414,15 @@ async function imageCache(event, request) {
   }
   if (request.mode === "cors") return Response.error();
   try {
-    return await fetch(request);
+    const response = await fetch(request);
+    if (response && response.status >= 500) {
+      tellImageHost(imageUrl, response.status);
+      return Response.error();
+    }
+    if (imageFailure(response) && response.status !== 0) return Response.error();
+    return response;
   } catch (e) {
+    tellImageHost(imageUrl, 0);
     return Response.error();
   }
 }

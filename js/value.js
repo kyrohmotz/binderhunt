@@ -66,25 +66,20 @@
     return { setId: text.slice(0, cut), number: text.slice(cut + 1) };
   }
 
-  function artFor(id) {
-    const blank = { image: "", thumb: "", img: "", backup: "" };
-    const parts = splitId(id);
-    if (!parts.setId || !parts.number) return blank;
-    if ((parts.setId === "ecard2" || parts.setId === "ecard3") && /^h\d+$/i.test(parts.number)) {
-      const n = String(parseInt(parts.number.replace(/\D/g, ""), 10));
-      if (!n || n === "NaN") return blank;
-      const png = "https://images.pokemontcg.io/" + parts.setId + "/H" + n + ".png";
-      return { image: "", thumb: png, img: png, backup: png };
+  function artLib() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderArt && g.BinderArt.parts) return g.BinderArt;
+    if (typeof require === "function") {
+      try { return require("./art.js"); } catch (e) { return null; }
     }
-    const serie = (/^[a-z]+/i.exec(parts.setId) || [""])[0].toLowerCase();
-    if (!serie) return blank;
-    const base = "https://assets.tcgdex.net/en/" + serie + "/" + parts.setId + "/" + parts.number;
-    return {
-      image: base,
-      thumb: base + "/low.webp",
-      img: base + "/high.webp",
-      backup: "https://images.pokemontcg.io/" + parts.setId + "/" + parts.number + ".png"
-    };
+    return null;
+  }
+
+  function artFor(id) {
+    const lib = artLib();
+    const parts = splitId(id);
+    if (lib) return lib.parts(parts.setId, parts.number);
+    return { image: "", thumb: "", img: "", backup: "", setId: parts.setId, number: parts.number };
   }
 
   function labelVariant(key) {

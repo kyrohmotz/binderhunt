@@ -151,12 +151,17 @@
       if (!rows.length) return;
       const label = Dex.countLabel(gen.id, gen.owned, gen.total);
       const cells = rows.map(entry => {
-        const art = safeArt(entry.art);
+        let art = safeArt(entry.art);
+        if (art && window.BinderArt && BinderArt.hostDown("assets.tcgdex.net")) {
+          const next = BinderArt.ptcgFromTcgdexUrl(art);
+          if (next) art = next;
+        }
         const letters = initials(entry.name);
         const label = art ? Dex.cellLabel(entry) : letters + " " + Dex.cellLabel(entry);
         const mark = MARK[entry.status] || "";
+        const fallback = art && window.BinderArt ? BinderArt.ptcgFromTcgdexUrl(art) : "";
         const img = art
-          ? `<img alt="" width="64" height="64" src="${esc(art)}" decoding="async" loading="lazy">`
+          ? `<img alt="" width="64" height="64" src="${esc(art)}" data-art="${esc(fallback && fallback !== art ? fallback : "")}" decoding="async" loading="lazy">`
           : "";
         return `<button type="button" class="dex-cell ${esc(entry.status)}" data-browse="${esc(entry.browseName)}" aria-label="${esc(label)}"><span class="dex-art${art ? "" : " fallback"}">${img}<span class="dex-initials">${esc(letters)}</span></span><span class="dex-name">${esc(entry.name)}</span><span class="dex-num">#${esc(String(entry.dex).padStart(3, "0"))}</span>${mark ? `<span class="dex-mark">${mark}</span>` : ""}</button>`;
       }).join("");
@@ -208,7 +213,16 @@
           if (letters && name && num) cell.setAttribute("aria-label", letters.textContent + " " + name.textContent + " " + num.textContent + ", " + state);
         }
       };
-      img.addEventListener("error", drop);
+      img.addEventListener("error", () => {
+        const next = img.getAttribute("data-art") || "";
+        if (next && img.dataset.step !== "next") {
+          img.dataset.step = "next";
+          if (window.BinderArt) BinderArt.noteImageResult(img.src, false);
+          img.src = next;
+          return;
+        }
+        drop();
+      });
       if (img.complete && img.naturalWidth === 0) drop();
     });
     const find = document.getElementById("dexFind");

@@ -49,8 +49,9 @@
     const word = item.dir === "down" ? "Down" : "Up";
     const where = item.bucket === "wish" ? "Wishlist" : "Owned";
     const windowLabel = item.window === 7 ? "7 days" : "30 days";
-    const thumb = stub.thumb
-      ? `<img alt="" width="36" height="50" src="${esc(stub.thumb)}" decoding="async" loading="lazy">`
+    const urls = window.BinderArt && BinderArt.chain ? BinderArt.chain(stub) : (stub.thumb ? [stub.thumb] : []);
+    const thumb = urls.length
+      ? `<img alt="" width="36" height="50" src="${esc(urls[0])}" data-art="${esc(urls.slice(1).join("|"))}" decoding="async" loading="lazy">`
       : `<span class="value-art" aria-hidden="true"></span>`;
     return `<button type="button" class="value-row ${item.dir}" data-value-card="${esc(item.id)}">
       ${thumb}
@@ -127,6 +128,7 @@
     });
     rootEl.querySelectorAll("img").forEach(img => {
       img.addEventListener("error", () => {
+        if (window.BinderArt && BinderArt.step(img)) return;
         const span = document.createElement("span");
         span.className = "value-art";
         span.setAttribute("aria-hidden", "true");

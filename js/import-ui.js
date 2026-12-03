@@ -70,9 +70,10 @@
   }
 
   function thumb(card) {
-    const src = card && (card.thumb || card.img);
-    if (!src) return "";
-    return `<img alt="" width="63" height="88" decoding="async" loading="lazy" src="${esc(src)}">`;
+    const lib = window.BinderArt;
+    const urls = lib && lib.chain ? lib.chain(card) : [card && (card.thumb || card.img)].filter(Boolean);
+    if (!urls.length) return "";
+    return `<img alt="" width="63" height="88" decoding="async" loading="lazy" src="${esc(urls[0])}" data-art="${esc(urls.slice(1).join("|"))}">`;
   }
 
   function metaLine(card, row) {
@@ -178,7 +179,10 @@
     }
     host.innerHTML = html.join("");
     host.querySelectorAll("img").forEach(img => {
-      img.addEventListener("error", () => { img.hidden = true; });
+      img.addEventListener("error", () => {
+        if (window.BinderArt && BinderArt.step(img)) return;
+        img.hidden = true;
+      });
     });
     if (confirm) {
       const dest = state.destination === "wish" ? "the wishlist" : "Owned";

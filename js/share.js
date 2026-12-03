@@ -378,8 +378,20 @@ function whole(value, fallback, max) {
           img.height = 342;
           img.decoding = "async";
           img.draggable = false;
-          img.addEventListener("error", () => { if (img.parentNode) img.replaceWith(nameFallback(card)); });
-          img.src = card.art;
+          img.addEventListener("error", () => {
+            const lib = window.BinderArt;
+            const next = lib && card.art && img.dataset.step !== "next" ? lib.ptcgFromTcgdexUrl(card.art) : "";
+            if (next && next !== img.src) {
+              img.dataset.step = "next";
+              lib.noteImageResult(card.art, false);
+              img.src = next;
+              return;
+            }
+            if (img.parentNode) img.replaceWith(nameFallback(card));
+          });
+          const lib = window.BinderArt;
+          const first = lib && lib.hostDown("assets.tcgdex.net") ? (lib.ptcgFromTcgdexUrl(card.art) || card.art) : card.art;
+          img.src = first;
           pocket.append(img);
         } else pocket.append(nameFallback(card));
         if (card.owned) {
@@ -572,6 +584,11 @@ function whole(value, fallback, max) {
 
   async function loadCorsImage(url) {
     const candidates = artCandidates(url);
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderArt && g.BinderArt.ptcgFromTcgdexUrl) {
+      const extra = g.BinderArt.ptcgFromTcgdexUrl(url);
+      if (extra && candidates.indexOf(extra) === -1) candidates.push(extra);
+    }
     for (let i = 0; i < candidates.length; i++) {
       try {
         const response = await fetch(candidates[i], { mode: "cors", credentials: "omit" });
