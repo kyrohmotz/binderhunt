@@ -200,6 +200,7 @@ if (matchMedia("(min-width: 1024px)").matches) {
     }, { once: true });
     img.addEventListener("error", function () {
       var src = img.getAttribute("src") || "";
+      if (img.getAttribute("data-bh-dead")) return;
       if (!img.getAttribute("data-bh-fell") && src.indexOf("assets.tcgdex.net") !== -1) {
         bhNoteFail("assets.tcgdex.net");
         var next = bhPtcgFromTcgdex(src);
@@ -209,6 +210,7 @@ if (matchMedia("(min-width: 1024px)").matches) {
           return;
         }
       }
+      img.setAttribute("data-bh-dead", "1");
       loadApp();
     });
     var first = card.image + "/low.webp";

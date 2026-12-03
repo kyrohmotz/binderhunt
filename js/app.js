@@ -2596,6 +2596,9 @@ function followArt(img, urls, missing){
     if (node && img.parentNode) img.replaceWith(node);
   };
   img.onerror = () => {
+    const tries = Number(img.dataset.artTries || 0) + 1;
+    img.dataset.artTries = String(tries);
+    if (tries > 6) { giveUp(); return; }
     const src = img.currentSrc || img.src;
     if (window.BinderArt) {
       const status = artStatus(src);
@@ -2648,6 +2651,10 @@ function adoptArt(img, card, urls, opts){
     if (!fell && !skip) img.src = urls[0];
   }
   img.removeAttribute("data-bh-early");
+  /* The head script may already have exhausted this element before app.js
+     attached onerror. A finished miss does not fire again on its own. */
+  const now = img.getAttribute("src") || "";
+  if (now === src && img.complete && !(img.naturalWidth > 0) && now) img.onerror();
 }
 function paintArt(host, card, opts){
   const large = !!(opts && opts.large);
