@@ -74,7 +74,7 @@ if (matchMedia("(min-width: 1024px)").matches) {
         link.href = href;
         document.head.appendChild(link);
       });
-      ["js/binder-turn.js", "js/card-inspect.js", "js/gems.js", "js/share.js", "js/themed-binders.js", "js/browse.js", "js/app.js", "js/daily-core.js", "js/daily-ui.js"].forEach(function (src) {
+      ["js/art.js", "js/binder-turn.js", "js/card-inspect.js", "js/gems.js", "js/share.js", "js/themed-binders.js", "js/browse.js", "js/app.js", "js/daily-core.js", "js/daily-ui.js"].forEach(function (src) {
         var s = document.createElement("script");
         s.src = src;
         s.async = false;
@@ -111,6 +111,59 @@ if (matchMedia("(min-width: 1024px)").matches) {
     deck.querySelectorAll(".skel").forEach(function (node) { node.remove(); });
   }
   window.__bhPlaceEarly = placeEarly;
+  /* Same set-id exceptions as js/art.js. Inlined so the first card can
+     leave a dead TCGdex host without waiting for app.js. A healthy TCGdex
+     response still wins: this only runs after that image errors. */
+  var bhArtOver = { lc: "base6", "sm3.5": "sm35", "sm7.5": "sm75", "swsh3.5": "swsh35", "swsh4.5": "swsh45", "swsh4.5sv": "swsh45sv", "swsh10.5": "pgo", "swsh12.5gg": "swsh12pt5gg", cel25cc: "cel25c", "sv10.5b": "zsv10pt5", "sv10.5w": "rsv10pt5" };
+  function bhArtDownBook() {
+    if (!window.__bhArtDown) window.__bhArtDown = {};
+    return window.__bhArtDown;
+  }
+  function bhArtStats() {
+    if (!window.__bhArtStats) window.__bhArtStats = {};
+    return window.__bhArtStats;
+  }
+  function bhHostDown(host) {
+    var until = bhArtDownBook()[host];
+    return typeof until === "number" && until > Date.now();
+  }
+  function bhMarkDown(host) {
+    bhArtDownBook()[host] = Date.now() + 3 * 60 * 1000;
+  }
+  function bhNoteFail(host) {
+    var row = bhArtStats()[host] || (bhArtStats()[host] = { wins: 0, fails: 0 });
+    row.fails += 1;
+    if (row.wins === 0 && row.fails >= 2) bhMarkDown(host);
+  }
+  function bhNoteWin(host) {
+    var row = bhArtStats()[host] || (bhArtStats()[host] = { wins: 0, fails: 0 });
+    row.wins += 1;
+    row.fails = 0;
+  }
+  function bhPtcgFromTcgdex(url) {
+    var text = String(url || "").split("?")[0];
+    var match = text.match(/^https:\/\/assets\.tcgdex\.net\/en\/[^/]+\/([^/]+)\/([^/]+?)(?:\/(?:low|high)\.(?:webp|png))?$/i);
+    if (!match) return "";
+    var setId = match[1];
+    var number = match[2];
+    var set = bhArtOver[setId];
+    if (!set) {
+      var parsed = /^([a-z]+)(\d+)(\.5)?$/i.exec(setId);
+      set = parsed ? parsed[1].toLowerCase() + String(parseInt(parsed[2], 10)) + (parsed[3] ? "pt5" : "") : setId.toLowerCase();
+    }
+    var num = number;
+    if (/^\d+$/.test(num)) num = String(parseInt(num, 10));
+    else if ((setId === "ecard2" || setId === "ecard3") && /^h\d+$/i.test(num)) num = "H" + String(parseInt(num.replace(/\D/g, ""), 10));
+    if (!set || !num || num === "NaN") return "";
+    return "https://images.pokemontcg.io/" + set + "/" + num + ".png";
+  }
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener("message", function (event) {
+      var data = event.data;
+      if (!data || data.type !== "bh-img-host" || !data.host) return;
+      if (data.status >= 500 || data.status === 0) bhMarkDown(data.host);
+    });
+  }
   function mountEarly(card) {
     var img = window.__bhEarlyArt;
     if (img) {
@@ -118,6 +171,13 @@ if (matchMedia("(min-width: 1024px)").matches) {
       if (img.getAttribute("data-card-id") !== card.id) {
         img.setAttribute("data-card-id", card.id);
         var next = card.image + "/low.webp";
+        if (bhHostDown("assets.tcgdex.net")) {
+          var alt = bhPtcgFromTcgdex(next);
+          if (alt) {
+            next = alt;
+            img.setAttribute("data-bh-fell", "1");
+          }
+        } else img.removeAttribute("data-bh-fell");
         if (img.getAttribute("src") !== next) img.src = next;
       }
       placeEarly();
@@ -133,9 +193,32 @@ if (matchMedia("(min-width: 1024px)").matches) {
     try { img.fetchPriority = "high"; } catch (e) {}
     img.setAttribute("data-bh-early", "1");
     img.setAttribute("data-card-id", card.id);
-    img.addEventListener("load", loadApp, { once: true });
-    img.addEventListener("error", loadApp, { once: true });
-    img.src = card.image + "/low.webp";
+    img.addEventListener("load", function () {
+      var src = img.currentSrc || img.getAttribute("src") || "";
+      if (src.indexOf("assets.tcgdex.net") !== -1) bhNoteWin("assets.tcgdex.net");
+      loadApp();
+    }, { once: true });
+    img.addEventListener("error", function () {
+      var src = img.getAttribute("src") || "";
+      if (img.getAttribute("data-bh-dead")) return;
+      if (!img.getAttribute("data-bh-fell") && src.indexOf("assets.tcgdex.net") !== -1) {
+        bhNoteFail("assets.tcgdex.net");
+        var next = bhPtcgFromTcgdex(src);
+        if (next && next !== src) {
+          img.setAttribute("data-bh-fell", "1");
+          img.src = next;
+          return;
+        }
+      }
+      img.setAttribute("data-bh-dead", "1");
+      loadApp();
+    });
+    var first = card.image + "/low.webp";
+    if (bhHostDown("assets.tcgdex.net")) {
+      var swapped = bhPtcgFromTcgdex(first);
+      img.src = swapped || first;
+      if (swapped) img.setAttribute("data-bh-fell", "1");
+    } else img.src = first;
     window.__bhEarlyArt = img;
     if (img.complete) loadApp();
     placeEarly();

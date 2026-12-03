@@ -126,15 +126,20 @@
   function paintArt(node, card) {
     if (!node) return;
     node.replaceChildren();
-    const urls = [];
-    if (card.image) urls.push(card.image + "/high.webp", card.image + "/low.webp");
-    if (card.img) urls.push(card.img);
-    if (card.thumb) urls.push(card.thumb);
+    const lib = window.BinderArt;
+    let urls = lib && lib.chain ? lib.chain(card) : [];
+    if (!urls.length) {
+      if (card.image) urls.push(card.image + "/high.webp", card.image + "/low.webp");
+      if (card.img) urls.push(card.img);
+      if (card.thumb) urls.push(card.thumb);
+    }
     const giveUp = () => {
       if (typeof placeholder === "function") node.replaceChildren(placeholder(card));
     };
-    const next = () => {
-      const url = urls.shift();
+    let at = 0;
+    const show = () => {
+      while (at < urls.length && lib && lib.hostDown(lib.hostOf(urls[at]))) at += 1;
+      const url = urls[at];
       if (!url) { giveUp(); return; }
       const img = document.createElement("img");
       img.alt = (card.name || "Card") + (card.set ? ", " + card.set : "");
@@ -143,11 +148,18 @@
       img.decoding = "async";
       img.draggable = false;
       img.addEventListener("dragstart", event => event.preventDefault());
-      img.onload = () => { if (node.isConnected) node.replaceChildren(img); };
-      img.onerror = next;
+      img.onload = () => {
+        if (lib) lib.noteImageResult(url, true);
+        if (node.isConnected) node.replaceChildren(img);
+      };
+      img.onerror = () => {
+        if (lib) lib.noteImageResult(url, false);
+        at += 1;
+        show();
+      };
       img.src = url;
     };
-    next();
+    show();
   }
 
   function sparkline(points) {

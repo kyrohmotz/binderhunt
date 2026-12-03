@@ -58,9 +58,9 @@
     const setLabel = hooks && typeof hooks.setName === "function" ? hooks.setName(row.setId) : "";
     const meta = [setLabel, row.number ? "#" + row.number : "", "over " + row.spanDays + " days"].filter(Boolean).join(" · ");
     const spark = M.sparkSvg(row.points, row.dir, "");
-    const thumb = art.thumb || art.img || art.backup;
-    const img = thumb
-      ? `<img alt="" width="56" height="78" src="${esc(thumb)}" decoding="async">`
+    const urls = window.BinderArt && BinderArt.chain ? BinderArt.chain({ id: row.id, setId: art.setId, number: art.number, thumb: art.thumb, img: art.img, image: art.image, backup: art.backup }) : [art.thumb, art.img, art.backup].filter(Boolean);
+    const img = urls.length
+      ? `<img alt="" width="56" height="78" src="${esc(urls[0])}" data-art="${esc(urls.slice(1).join("|"))}" decoding="async">`
       : "";
     const chart = spark ? spark.replace("<svg ", "<svg aria-hidden=\"true\" ") : "";
     return `<li><button type="button" class="mover-row ${row.dir}" data-mover="${esc(row.id)}"><span class="mover-art" data-backup="${esc(art.backup || "")}">${img}</span><span class="mover-copy"><span class="mover-name">${esc(row.name)}</span>${badges(row)}<span class="fine">${esc(meta)}</span>${chart}</span><span class="mover-change ${row.dir}"><b>${esc(word)} ${esc(dollars)}</b><span class="pct">${esc(pct)}</span><span class="fine">Now ${esc(now)}</span></span><span class="sr-only">Open profile</span></button></li>`;
@@ -124,9 +124,10 @@
     });
     rootEl.querySelectorAll(".mover-art img").forEach(img => {
       img.addEventListener("error", () => {
+        if (window.BinderArt && BinderArt.step(img)) return;
         const art = img.closest(".mover-art");
         const backup = art && art.dataset ? art.dataset.backup : "";
-        if (img.dataset.step !== "backup" && backup) {
+        if (img.dataset.step !== "backup" && backup && backup !== img.src) {
           img.dataset.step = "backup";
           img.src = backup;
           return;

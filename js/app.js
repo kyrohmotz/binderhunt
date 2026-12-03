@@ -239,7 +239,19 @@ function safeImg(url){
   if (url.startsWith("https://assets.tcgdex.net/") || url.startsWith("https://images.pokemontcg.io/")) return url;
   return "";
 }
+function artRecord(card){
+  try {
+    if (!card || !card.id || typeof scrydex === "undefined" || !scrydex || !scrydex.cards) return null;
+    return scrydex.cards[card.id] || null;
+  } catch (e) { return null; }
+}
+function artList(card, large){
+  if (!window.BinderArt || !BinderArt.chain) return null;
+  return BinderArt.chain(card, { large: !!large, record: artRecord(card) });
+}
 function knownArt(card){
+  const chained = artList(card, false);
+  if (chained) return chained;
   const urls = [];
   const push = value => {
     const url = safeImg(value);
@@ -2553,6 +2565,8 @@ function placeholder(card){
 }
 /* Every art URL we know for a card, sharpest first when large is set. */
 function artUrls(card, large){
+  const chained = artList(card, !!large);
+  if (chained) return chained;
   const urls = knownArt(card);
   if (!large || !card) return urls;
   const out = [];
@@ -2566,6 +2580,38 @@ function artUrls(card, large){
   push(card.backup);
   urls.forEach(push);
   return out;
+}
+function artStatus(url){
+  try {
+    const name = String(url || "").split("?")[0];
+    const list = performance.getEntriesByName(name);
+    const last = list && list.length ? list[list.length - 1] : null;
+    if (last && typeof last.responseStatus === "number" && last.responseStatus > 0) return last.responseStatus;
+  } catch (e) {}
+  return 0;
+}
+function followArt(img, urls, missing){
+  const giveUp = () => {
+    const node = typeof missing === "function" ? missing() : null;
+    if (node && img.parentNode) img.replaceWith(node);
+  };
+  img.onerror = () => {
+    const tries = Number(img.dataset.artTries || 0) + 1;
+    img.dataset.artTries = String(tries);
+    if (tries > 6) { giveUp(); return; }
+    const src = img.currentSrc || img.src;
+    if (window.BinderArt) {
+      const status = artStatus(src);
+      if (status >= 500) BinderArt.markHostDown(BinderArt.hostOf(src));
+      BinderArt.noteImageResult(src, false);
+    }
+    const next = window.BinderArt ? BinderArt.nextUrl(urls, src) : "";
+    if (next) { img.src = next; return; }
+    giveUp();
+  };
+  img.onload = () => {
+    if (window.BinderArt) BinderArt.noteImageResult(img.currentSrc || img.src, true);
+  };
 }
 /* Card art never asks for CORS: neither CDN promises the headers, and an
    <img> does not need them. If one URL fails, try the next before giving up
@@ -2596,16 +2642,19 @@ function adoptArt(img, card, urls, opts){
     img.dataset.wired = "1";
     img.addEventListener("dragstart", e => e.preventDefault());
   }
-  let at = 0;
-  img.onerror = () => {
-    at++;
-    if (at < urls.length) { img.src = urls[at]; return; }
-    img.replaceWith(opts && opts.missing ? opts.missing(card) : placeholder(card));
-  };
+  followArt(img, urls, () => opts && opts.missing ? opts.missing(card) : placeholder(card));
   const src = img.getAttribute("src") || "";
   if (!src) img.src = urls[0];
-  else if (opts && opts.deck && urls[0] && !/\/low\.webp(\?|$)/.test(src)) img.src = urls[0];
+  else if (opts && opts.deck && urls[0] && !/\/low\.webp(\?|$)/.test(src)) {
+    const fell = img.getAttribute("data-bh-fell") === "1";
+    const skip = window.BinderArt && BinderArt.failing && BinderArt.failing("assets.tcgdex.net");
+    if (!fell && !skip) img.src = urls[0];
+  }
   img.removeAttribute("data-bh-early");
+  /* The head script may already have exhausted this element before app.js
+     attached onerror. A finished miss does not fire again on its own. */
+  const now = img.getAttribute("src") || "";
+  if (now === src && img.complete && !(img.naturalWidth > 0) && now) img.onerror();
 }
 function paintArt(host, card, opts){
   const large = !!(opts && opts.large);
@@ -2617,8 +2666,8 @@ function paintArt(host, card, opts){
   const ready = !deckMode && sharp.find(u => sharpLoaded.has(u));
   let urls = ready ? [ready].concat(quick.filter(u => u !== ready)) : quick.length ? quick : sharp;
   if (deckMode) {
-    const low = urls.filter(u => /\/low\.webp$/.test(u));
-    if (low.length) urls = low;
+    const low = urls.filter(u => /\/low\.webp(\?|$)/.test(u));
+    if (low.length) urls = low.concat(urls.filter(u => !/\/low\.webp(\?|$)/.test(u)));
   }
   if (!urls.length) { host.replaceChildren(); host.append(missing()); return; }
   const prior = host.querySelector(":scope > img");
@@ -2642,12 +2691,7 @@ function paintArt(host, card, opts){
   try { img.fetchPriority = (opts && opts.priority) || "auto"; } catch (e) {}
   if ((opts && opts.lazy) || (deckMode && opts && opts.priority !== "high")) img.loading = "lazy";
   img.addEventListener("dragstart", e => e.preventDefault());
-  let at = 0;
-  img.onerror = () => {
-    at++;
-    if (at < urls.length) { img.src = urls[at]; return; }
-    img.replaceWith(missing());
-  };
+  followArt(img, urls, missing);
   img.src = urls[0];
   host.append(img);
   if (!large || ready || deckMode) return;
@@ -4697,11 +4741,12 @@ function renderSetPage(root){
     img.draggable = false;
     img.addEventListener("dragstart", e => e.preventDefault());
     const base = safeImg(c.image);
-    if (!base) img.replaceWith(binderMissingArt({ name:c.name, set:s.name, number:c.localId }));
+    const stub = { id: c.id, name: c.name, setId: s.id, number: c.localId, image: c.image };
+    const urls = window.BinderArt && BinderArt.chain ? BinderArt.chain(stub) : (base ? [base + "/high.webp", base + "/low.webp"] : []);
+    if (!urls.length) img.replaceWith(binderMissingArt({ name:c.name, set:s.name, number:c.localId }));
     else {
-      let tried = false;
-      img.onerror = () => { if (!tried) { tried = true; img.src = base + "/low.webp"; return; } img.replaceWith(binderMissingArt({ name:c.name, set:s.name, number:c.localId })); };
-      img.src = base + "/high.webp";
+      followArt(img, urls, () => binderMissingArt({ name:c.name, set:s.name, number:c.localId }));
+      img.src = urls[0];
     }
     pocket.querySelector(".open").onclick = () => openProfile({ id:c.id, name:c.name, image:c.image, localId:c.localId });
     pocket.querySelector(".heart").onclick = async () => {
@@ -4754,9 +4799,16 @@ function coverColor(value, optional){
 }
 /* Up to three cards fanned out, so a binder shows what is inside it. */
 function peekMarkup(list, cls){
-  const art = (list || []).map(c => artUrls(c, false)[0]).filter(Boolean).slice(0, 3);
-  if (!art.length) return `<span class="${cls} empty" aria-hidden="true"><i></i><i></i><i></i></span>`;
-  return `<span class="${cls}" aria-hidden="true">${art.map(u => `<img alt="" src="${esc(u)}" loading="lazy" decoding="async" onerror="this.remove()">`).join("")}</span>`;
+  const imgs = [];
+  (list || []).forEach(card => {
+    if (imgs.length >= 3 || !card) return;
+    const urls = artUrls(card, false);
+    if (!urls.length) return;
+    const rest = urls.slice(1).join("|");
+    imgs.push(`<img alt="" src="${esc(urls[0])}" data-art="${esc(rest)}" loading="lazy" decoding="async" onerror="if(!(window.BinderArt&&window.BinderArt.step(this)))this.remove()">`);
+  });
+  if (!imgs.length) return `<span class="${cls} empty" aria-hidden="true"><i></i><i></i><i></i></span>`;
+  return `<span class="${cls}" aria-hidden="true">${imgs.join("")}</span>`;
 }
 let targetsAssets = null;
 function ensureTargets(){
@@ -8609,6 +8661,14 @@ function bootPwa(){
   });
   window.addEventListener("appinstalled", () => { deferredInstall = null; dismissInstall(); });
   maybeInstallHint();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", event => {
+      const data = event.data;
+      if (!data || data.type !== "bh-img-host" || !data.host) return;
+      if (!(data.status >= 500 || data.status === 0)) return;
+      if (window.BinderArt) BinderArt.markHostDown(data.host);
+    });
+  }
   if (!("serviceWorker" in navigator)) return;
   // Toast only when a worker replaces one that was already controlling this
   // page. The first claim, on a fresh visit, has nothing to refresh.

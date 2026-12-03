@@ -172,10 +172,13 @@
   }
 
   function bindArt(img, card) {
-    const urls = [];
-    if (card.thumb) urls.push(card.thumb);
-    if (card.img && urls.indexOf(card.img) === -1) urls.push(card.img);
-    if (card.backup && urls.indexOf(card.backup) === -1) urls.push(card.backup);
+    const lib = window.BinderArt;
+    const urls = lib && lib.chain ? lib.chain(card) : [];
+    if (!urls.length) {
+      if (card.thumb) urls.push(card.thumb);
+      if (card.img && urls.indexOf(card.img) === -1) urls.push(card.img);
+      if (card.backup && urls.indexOf(card.backup) === -1) urls.push(card.backup);
+    }
     let step = 0;
     const placeholder = () => {
       const ph = document.createElement("span");
@@ -184,7 +187,9 @@
       if (img.isConnected) img.replaceWith(ph);
     };
     const fail = () => {
+      if (lib) lib.noteImageResult(img.currentSrc || img.src, false);
       step += 1;
+      while (urls[step] && lib && lib.hostDown(lib.hostOf(urls[step]))) step += 1;
       if (urls[step]) {
         img.src = urls[step];
         return;
