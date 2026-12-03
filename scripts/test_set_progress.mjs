@@ -323,6 +323,11 @@ try {
     await page.locator("#setSortClosest").click();
 
     await page.locator(".set-open[data-set='base1']").click();
+    await page.waitForSelector("#setsScroll .setmeter .setprog-pct");
+    const setPagePct = await page.locator("#setsScroll .setmeter .setprog-pct").innerText();
+    note(/25% · 1\/4 known/.test(setPagePct), size.name + " set page percent is of known cards", setPagePct);
+    const setPageHead = await page.locator(".setname .fine").innerText();
+    note(/102 cards/.test(setPageHead) && !/25% of 102/.test(setPageHead), size.name + " official size stays separate from the known-card percent", setPageHead);
     await page.locator("#showMissing").click();
     await page.waitForSelector("#missCard", { timeout: 10000 });
     await page.waitForFunction(() => {

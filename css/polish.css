@@ -84,12 +84,13 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 .set-open:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .setprog{width:100%;display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;min-width:0;background:transparent}
 .setprog[data-open-set]{cursor:pointer}
-.setprog-track{flex:1;min-width:0;height:8px;display:flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff}
+.setprog-track{flex:1;min-width:0;height:12px;display:flex;gap:2px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff}
 .setprog-own,.setprog-wish{display:block;height:100%;flex:none}
-.setprog-own{background:var(--green,#ABB28D)}
-.setprog-wish{background:var(--rose,#F6C9C9)}
-.setprog.done .setprog-own{background:#737863}
-.setprog-pct{font-family:Nunito,sans-serif;font-weight:800;font-size:13px;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+/* Moss and a deeper rose clear 3:1 on the white track. The token green and rose do not. */
+.setprog-own{background:var(--green-deep,#737863)}
+.setprog-wish{background:#C45C68}
+.setprog.done .setprog-own{background:var(--green-deep,#737863)}
+.setprog-pct{font-family:Nunito,sans-serif;font-weight:800;font-size:13px;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 .setprog:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:8px}
 #setSortClosest{max-width:none}
 #setsScroll .setstats{flex-wrap:wrap;align-items:flex-start}

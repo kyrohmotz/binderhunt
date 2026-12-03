@@ -4644,7 +4644,9 @@ function progressBarMarkup(set, prog, interactive){
   const ownW = seg.owned.toFixed(1);
   const wishW = seg.wish.toFixed(1);
   const wishSpan = seg.wish > 0 ? `<span class="setprog-wish" style="width:${wishW}%"></span>` : "";
-  return `<div class="setprog${seg.pct >= 100 ? " done" : ""}" role="progressbar" tabindex="0"${open} aria-label="${esc(name + " completion")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${seg.pct}" aria-valuetext="${esc(valueText)}"><span class="setprog-track" aria-hidden="true"><span class="setprog-own" style="width:${ownW}%"></span>${wishSpan}</span><span class="setprog-pct">${seg.pct}%</span></div>`;
+  /* The set page also prints the official size. Name the saved-card denominator beside that percent. */
+  const pctLabel = interactive ? seg.pct + "%" : seg.pct + "% · " + prog.owned + "/" + prog.total + " known";
+  return `<div class="setprog${seg.pct >= 100 ? " done" : ""}" role="progressbar" tabindex="0"${open} aria-label="${esc(name + " completion")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${seg.pct}" aria-valuetext="${esc(valueText)}"><span class="setprog-track" aria-hidden="true"><span class="setprog-own" style="width:${ownW}%"></span>${wishSpan}</span><span class="setprog-pct">${esc(pctLabel)}</span></div>`;
 }
 function setMatchesQuery(set, query){
   if (!query) return true;
