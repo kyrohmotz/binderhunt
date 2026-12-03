@@ -18,7 +18,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const file = JSON.parse(readFileSync(resolve(root, "data/price-history.json"), "utf8"));
 
-assert.match(sw, /const VERSION = "bh-27"/);
+assert.match(sw, /const VERSION = "bh-28"/);
 assert.match(sw, /"js\/price-history\.js"/);
 assert.match(sw, /"data\/price-history\.json"/);
 assert.match(sw, /data\/price-history\.json/);
@@ -39,17 +39,36 @@ function money(n) {
   return "$" + n.toFixed(2);
 }
 
-const dense = History.present(History.unpack(file.cards["base1-4"].unlimitedHolofoil), { money });
+const charizard = History.unpack(file.cards["base1-4"].unlimitedHolofoil);
+const dense = History.present(charizard, { money });
 assert.equal(dense.status, "ready");
 assert.equal(dense.tracking, false);
 assert.equal(dense.active, "90d");
-assert.equal(dense.moves["7d"].dir, "up");
-assert.equal(dense.moves["30d"].dir, "up");
-assert.equal(dense.moves["90d"].dir, "up");
 assert.ok(dense.low >= 0.01 && dense.high >= dense.low);
-assert.match(dense.summary, /7 day up/);
-assert.match(dense.summary, /30 day up/);
-assert.match(dense.summary, /90 day up/);
+
+// Direction comes from the fixture series, so a daily price update does not
+// freeze the test on "up". A missing baseline fails here instead of matching
+// a stale word.
+function expectedDir(points, days) {
+  const last = points[points.length - 1];
+  assert.ok(last && last.t > 0 && last.value >= 0.01, "fixture has a latest price");
+  const baseline = History.priceOn(points, last.t - days * 86400000);
+  assert.ok(baseline >= 0.01, "fixture has a " + days + "-day baseline");
+  const delta = last.value - baseline;
+  const pct = delta / baseline * 100;
+  assert.ok(Number.isFinite(delta) && Number.isFinite(pct));
+  if (Math.abs(pct) < 0.05) return "flat";
+  return delta > 0 ? "up" : "down";
+}
+function moveWord(dir) {
+  return dir === "down" ? "down" : dir === "up" ? "up" : "unchanged";
+}
+["7d", "30d", "90d"].forEach(id => {
+  const days = Number(id.replace("d", ""));
+  const dir = expectedDir(charizard, days);
+  assert.equal(dense.moves[id] && dense.moves[id].dir, dir, id);
+  assert.match(dense.summary, new RegExp(days + " day " + moveWord(dir)));
+});
 assert.doesNotMatch(dense.summary, /NaN|undefined|\$0(?:\.00)?\b/);
 
 const sparsePacked = file.cards["ex15-98"].holofoil;
