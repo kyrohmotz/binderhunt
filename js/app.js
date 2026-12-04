@@ -5667,7 +5667,7 @@ function renderBindersBody(root){
     <button class="deals-row" id="openDeals" type="button"><span class="deals-copy"><span class="eyebrow">Price alerts</span><b>Deals</b><span class="fine">Cards at your target, or down since you saved one.</span></span><span class="deals-badge" data-deals-count hidden aria-hidden="true"></span></button>
     <button class="movers-row" id="openMovers" type="button"><span class="deals-copy"><span class="eyebrow">Cached market</span><b>Market movers</b><span class="fine">Risers and fallers over 7 and 30 days.</span></span></button>
     <button class="plan-shelf" id="openPlan" type="button"><span class="deals-copy"><span class="eyebrow">This month</span><b>Buy plan</b><span class="fine">Wishlist cards that fit the number you picked.</span></span></button>
-    <button class="import-row" id="openImportShelf" type="button"><span class="deals-copy"><span class="eyebrow">CSV</span><b>Import your collection</b><span class="fine">Collectr, TCGplayer, or a spreadsheet.</span></span></button>
+    <button class="import-row" id="openImportShelf" type="button"><span class="deals-copy"><span class="eyebrow">Collection</span><b>Import collection</b><span class="fine">Collectr, TCGplayer, or any CSV.</span></span></button>
     <div class="shelf-head"><h2 class="shelf-title">Your binders</h2><p class="fine">Right-swipe always lands on your wishlist. A themed binder is another home for the same card.</p></div>
     <div class="shelf-scene"><div class="shelf" id="shelf"></div></div>`;
   const shelf = document.getElementById("shelf");
@@ -8413,7 +8413,7 @@ function openSettingsPanel(){
     <label class="choice"><input type="checkbox" id="setHaptic" ${settings.haptics ? "checked" : ""}> Haptics</label>
     <label class="field">Reduce motion<select id="setMotion"><option value="auto">Follow system</option><option value="on">On</option><option value="off">Off</option></select></label>
     <label class="field">Currency<select id="setCur"><option value="USD">US dollars</option><option value="EUR">Cardmarket euros</option></select></label>
-    <button class="chip" id="openImport" type="button">Import your collection</button>
+    <button class="chip" id="openImport" type="button">Import collection</button>
     <p class="fine">Bring in a Collectr, TCGplayer, or other CSV. Nothing is saved until you confirm.</p>
     <button class="chip" id="retakeOnboard" type="button">Retake the hunt quiz</button>
     <h2>About</h2>
