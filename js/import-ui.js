@@ -58,7 +58,7 @@
     const dest = state.destination === "wish" ? "the wishlist" : "Owned";
     const bits = [];
     bits.push(counts.matched === 1 ? "1 matched" : counts.matched + " matched");
-    if (counts.ambiguous) bits.push(counts.ambiguous === 1 ? "1 needs a pick" : counts.ambiguous + " need a pick");
+    if (planned.unresolved) bits.push(planned.unresolved === 1 ? "1 needs a pick" : planned.unresolved + " need a pick");
     const missed = counts.unmatched + counts.skipped;
     if (missed) bits.push(missed === 1 ? "1 not matched" : missed + " not matched");
     bits.push(planned.add.length === 1 ? "1 new card for " + dest : planned.add.length + " new cards for " + dest);
@@ -66,7 +66,6 @@
     const repeated = planned.duplicate.length - saved;
     if (saved) bits.push(saved === 1 ? "1 already saved" : saved + " already saved");
     if (repeated) bits.push(repeated === 1 ? "1 repeated in this file" : repeated + " repeated in this file");
-    if (planned.unresolved) bits.push(planned.unresolved === 1 ? "1 pick still open" : planned.unresolved + " picks still open");
     if (state.flash) bits.push(state.flash);
     if (state.notice) bits.push(state.notice);
     const clean = bits.map(bit => String(bit).replace(/\.+$/, "").trim()).filter(Boolean);
@@ -144,7 +143,7 @@
     const html = [];
     const counts = lib ? lib.summarize(state.report) : { matched: 0, ambiguous: 0, unmatched: 0, skipped: 0 };
     const missedCount = counts.unmatched + counts.skipped;
-    html.push(`<ul class="import-counts" aria-label="Import preview"><li class="is-matched"><b>${counts.matched}</b> <small>matched</small></li><li class="is-pick"><b>${counts.ambiguous}</b> <small>to pick</small></li><li class="is-miss"><b>${missedCount}</b> <small>not matched</small></li></ul>`);
+    html.push(`<ul class="import-counts" aria-label="Import preview"><li class="is-matched"><b>${counts.matched}</b> <small>matched</small></li><li class="is-pick"><b>${planned.unresolved}</b> <small>to pick</small></li><li class="is-miss"><b>${missedCount}</b> <small>not matched</small></li></ul>`);
     html.push(`<section class="import-block"><h3>Matched <span class="fine">${will.length + have.length}</span></h3>`);
     if (!will.length && !have.length) html.push(`<p class="fine">No rows matched a card yet.</p>`);
     else {
@@ -165,7 +164,8 @@
     }
     html.push(`</section>`);
     if (ambiguous.length) {
-      html.push(`<section class="import-block"><h3>Needs a pick <span class="fine">${ambiguous.length}</span></h3>`);
+      const pickTitle = planned.unresolved ? "Needs a pick" : "Picked";
+      html.push(`<section class="import-block"><h3>${pickTitle} <span class="fine">${ambiguous.length}</span></h3>`);
       ambiguous.forEach(item => {
         const line = item.row.line;
         const pick = state.picks[line];
@@ -360,7 +360,6 @@
     const dest = result.destination === "wish" ? "the wishlist" : "Owned";
     const count = result.added.length;
     state.notice = "Added " + count + (count === 1 ? " card to " : " cards to ") + dest + ". Undo removes only this import.";
-    state.picks = {};
     paintResults();
     const undo = document.getElementById("importUndo");
     if (undo && !undo.hidden) undo.focus();

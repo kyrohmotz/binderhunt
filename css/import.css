@@ -35,7 +35,7 @@ html.reduce .import-row:active{transform:none}
   overflow:hidden;
   gap:0;
 }
-.import-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:8px}
+.import-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:20px}
 .import-form,.import-block,.import-actions{min-width:0}
 .import-form p,.import-block p,.import-miss li,.import-card b,.import-card span{overflow-wrap:anywhere}
 .import-file{display:flex;flex-direction:column;gap:4px;font-family:var(--display);font-weight:700;margin:8px 0;max-width:100%;min-width:0}
