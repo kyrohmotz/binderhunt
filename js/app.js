@@ -1443,6 +1443,7 @@ function applyScrydex(){
   if (busy) { setTimeout(applyScrydex, 160); return; }
   if (tab === "binders") renderBinders();
   else paintRail();
+  refreshSetProgress();
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
   if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh();
@@ -4598,8 +4599,93 @@ function openCachedCard(row){
   }).catch(() => {});
 }
 
+let setProgressSort = "";
+let setProgressSortLoaded = false;
+let knownCardIndex = null;
+let knownCardStamp = -1;
+let paintedCardStamp = -1;
+function ensureSetProgressSort(){
+  if (setProgressSortLoaded) return;
+  setProgressSortLoaded = true;
+  const SP = window.BinderSetProgress;
+  if (!SP) return;
+  try { setProgressSort = SP.readPref(localStorage).sort; } catch (e) { setProgressSort = ""; }
+}
+function knownCardIndexNow(){
+  const SP = window.BinderSetProgress;
+  const cards = (typeof scrydex !== "undefined" && scrydex && scrydex.cards) || null;
+  if (!SP || !cards) return null;
+  const n = Object.keys(cards).length;
+  if (knownCardIndex && knownCardStamp === n) return knownCardIndex;
+  knownCardStamp = n;
+  knownCardIndex = SP.indexCards(cards);
+  return knownCardIndex;
+}
+function knownCardsFor(setId){
+  const SP = window.BinderSetProgress;
+  const index = knownCardIndexNow();
+  if (!SP || !index) return [];
+  return SP.cardsFor(index, setId);
+}
+function setProgressFor(set){
+  const SP = window.BinderSetProgress;
+  const cards = knownCardsFor(set && set.id);
+  if (!SP) return { total:0, owned:0, wishOnly:0, missing:[], pct:null, complete:false };
+  return SP.progress(cards, ownedIds, wish);
+}
+function progressBarMarkup(set, prog, interactive){
+  const SP = window.BinderSetProgress;
+  const seg = SP && SP.barSegments(prog);
+  if (!seg) return "";
+  const name = (set && (set.name || set.id)) || "Set";
+  const wishNote = prog.wishOnly ? ". " + prog.wishOnly + " wishlisted, not owned" : "";
+  const valueText = prog.owned + " of " + prog.total + " owned, " + seg.pct + " percent" + wishNote;
+  const open = interactive ? ` data-open-set="${esc(set.id)}"` : "";
+  const ownW = seg.owned.toFixed(1);
+  const wishW = seg.wish.toFixed(1);
+  const wishSpan = seg.wish > 0 ? `<span class="setprog-wish" style="width:${wishW}%"></span>` : "";
+  /* The set page also prints the official size. Name the saved-card denominator beside that percent. */
+  const pctLabel = interactive ? seg.pct + "%" : seg.pct + "% · " + prog.owned + "/" + prog.total + " known";
+  return `<div class="setprog${seg.pct >= 100 ? " done" : ""}" role="progressbar" tabindex="0"${open} aria-label="${esc(name + " completion")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${seg.pct}" aria-valuetext="${esc(valueText)}"><span class="setprog-track" aria-hidden="true"><span class="setprog-own" style="width:${ownW}%"></span>${wishSpan}</span><span class="setprog-pct">${esc(pctLabel)}</span></div>`;
+}
+function setMatchesQuery(set, query){
+  if (!query) return true;
+  const eraHit = query.length >= 3 && eraOf(set.id).toLowerCase().includes(query);
+  return set.name.toLowerCase().includes(query) || String(set.id).toLowerCase().includes(query) || eraHit;
+}
+function setTileHtml(set, prog, eager){
+  const count = setTotal(set);
+  const year = setYear(set);
+  const known = !!(prog && prog.total > 0 && prog.pct != null);
+  let fineText;
+  if (known) {
+    const wished = prog.wishOnly ? " · " + prog.wishOnly + " wished" : "";
+    fineText = prog.owned + "/" + prog.total + " known" + wished + (year ? " · " + year : "");
+  } else {
+    const metaLine = [count ? count + " cards" : eraOf(set.id), year].filter(Boolean).join(" · ");
+    const owned = countOwnedInSet(set.id);
+    fineText = metaLine + (owned ? " · " + owned + " owned" : "");
+  }
+  const art = setArtUrl(set);
+  const img = art ? `<img alt="" width="84" height="36" src="${esc(art)}" data-symbol="${esc(set.symbol || "")}" decoding="async"${eager ? "" : " loading=\"lazy\""}>` : "";
+  const bar = known ? progressBarMarkup(set, prog, true) : "";
+  const openLabel = [set.name, fineText].filter(Boolean).join(", ");
+  return `<div class="set-tile"><button class="set-open" type="button" data-set="${esc(set.id)}" aria-label="${esc(openLabel)}">${img}<b>${esc(set.name)}</b> <span class="fine">${esc(fineText)}</span></button>${bar}</div>`;
+}
+function refreshSetProgress(){
+  if (tab !== "sets" || browseMode) return;
+  const n = Object.keys((scrydex && scrydex.cards) || {}).length;
+  if (n === paintedCardStamp) return;
+  paintedCardStamp = n;
+  const scroller = document.getElementById("setsScroll");
+  const top = scroller ? scroller.scrollTop : 0;
+  const keep = !setView;
+  renderSets();
+  if (keep && scroller) scroller.scrollTop = top;
+}
 function renderSets(){
   const root = document.getElementById("setsScroll");
+  if (!root) return;
   if (browseMode) {
     root.classList.remove("fitting");
     renderBrowse(root);
@@ -4608,46 +4694,57 @@ function renderSets(){
   }
   root.classList.toggle("fitting", !!setView);
   if (setView) { renderSetPage(root); return; }
+  ensureSetProgressSort();
   const q = (root.querySelector("#setFind") || {}).value || "";
-  const groups = new Map();
-  meta.sets.forEach(s => {
-    if (imageless.has(s.id)) return;
-    const year = setYear(s);
-    if (year) s.year = year;
-    const query = q.trim().toLowerCase();
-    const eraHit = query.length >= 3 && eraOf(s.id).toLowerCase().includes(query);
-    if (query && !s.name.toLowerCase().includes(query) && !String(s.id).toLowerCase().includes(query) && !eraHit) return;
-    const era = eraOf(s.id);
-    if (!groups.has(era)) groups.set(era, []);
-    groups.get(era).push(s);
-  });
-  const html = [`<input class="search" id="setFind" type="search" placeholder="Search sets" aria-label="Search sets" enterkeyhint="search" autocomplete="off" value="${esc(q)}">`,`<p class="fine setlead">Grouped by era. Open a set to flip through it, or swipe just that set.</p>`,`<div class="modebar"><div class="modes" role="tablist" aria-label="Browse">${browseModeButtons("sets")}</div><button class="chip gem-toggle${filters.gem ? " on" : ""}" id="openGemfinder" type="button" aria-pressed="${filters.gem ? "true" : "false"}">Gemfinder</button></div>`];
+  const query = q.trim().toLowerCase();
+  const closest = setProgressSort === "closest";
+  const lead = closest
+    ? "Sets you have started, closest to finished first. Owned and wishlisted counts use cards saved in this app."
+    : "Grouped by era. The bar is cards you own out of the ones saved in this app. Open a set to hunt what is missing.";
+  const sortPressed = closest ? "true" : "false";
+  const html = [`<input class="search" id="setFind" type="search" placeholder="Search sets" aria-label="Search sets" enterkeyhint="search" autocomplete="off" value="${esc(q)}">`,`<p class="fine setlead">${esc(lead)}</p>`,`<div class="modebar"><div class="modes" role="tablist" aria-label="Browse">${browseModeButtons("sets")}</div><button class="chip${closest ? " on" : ""}" id="setSortClosest" type="button" aria-pressed="${sortPressed}">Closest to complete</button><button class="chip gem-toggle${filters.gem ? " on" : ""}" id="openGemfinder" type="button" aria-pressed="${filters.gem ? "true" : "false"}">Gemfinder</button></div>`];
   let tileIndex = 0;
-  ERA_ORDER.forEach(era => {
-    const list = groups.get(era);
-    if (!list || !list.length) return;
-    html.push(`<h2 class="era-h">${esc(era)} <span class="fine">${list.length}</span></h2><div class="set-grid">`);
-    list.forEach(s => {
-      const count = setTotal(s);
-      const wish = wishBit(s);
-      const year = setYear(s);
-      const owned = countOwnedInSet(s.id);
-      const metaLine = [count ? count + " cards" : era, year].filter(Boolean).join(" · ");
-      const ownedLine = owned ? owned + " owned" : "";
-      const fineText = metaLine + (ownedLine ? " · " + ownedLine : "");
-      const heart = wish.saved ? "♥" : "♡";
-      const visibleName = [s.name, fineText, heart + " " + wish.short].filter(Boolean).join(" ");
-      const aria = visibleName + ". " + [era, wish.full].filter(Boolean).join(". ");
-      const art = setArtUrl(s);
-      const eager = tileIndex < 4;
-      tileIndex += 1;
-      const img = art ? `<img alt="" width="84" height="36" src="${esc(art)}" data-symbol="${esc(s.symbol || "")}" decoding="async"${eager ? "" : " loading=\"lazy\""}>` : "";
-      html.push(`<button class="set-tile" type="button" data-set="${esc(s.id)}" aria-label="${esc(aria)}">${img}<b>${esc(s.name)}</b> <span class="fine">${esc(fineText)}</span> <span class="setpct${wish.saved ? "" : " zero"}"><span class="bar" aria-hidden="true"><span style="width:${wish.pct}%"></span></span><span class="pct"><span class="wishheart" aria-hidden="true">${heart}</span> ${esc(wish.short)}</span></span></button>`);
+  const tile = set => {
+    const year = setYear(set);
+    if (year) set.year = year;
+    const prog = setProgressFor(set);
+    const eager = tileIndex < 4;
+    tileIndex += 1;
+    html.push(setTileHtml(set, prog, eager));
+  };
+  if (closest) {
+    const SP = window.BinderSetProgress;
+    const ranked = [];
+    meta.sets.forEach(set => {
+      if (!set || imageless.has(set.id) || !setMatchesQuery(set, query)) return;
+      const prog = setProgressFor(set);
+      if (!(prog.owned >= 1) || !(prog.total > 0) || prog.pct == null) return;
+      ranked.push({ id:set.id, name:set.name, owned:prog.owned, total:prog.total, pct:prog.pct, set });
     });
-    html.push(`</div>`);
-  });
+    const ordered = SP ? SP.sortClosest(ranked) : ranked;
+    if (ordered.length) {
+      html.push(`<h2 class="era-h">Closest to complete <span class="fine">${ordered.length}</span></h2><div class="set-grid">`);
+      ordered.forEach(row => tile(row.set));
+      html.push(`</div>`);
+    }
+  } else {
+    const groups = new Map();
+    meta.sets.forEach(set => {
+      if (!set || imageless.has(set.id) || !setMatchesQuery(set, query)) return;
+      const era = eraOf(set.id);
+      if (!groups.has(era)) groups.set(era, []);
+      groups.get(era).push(set);
+    });
+    ERA_ORDER.forEach(era => {
+      const list = groups.get(era);
+      if (!list || !list.length) return;
+      html.push(`<h2 class="era-h">${esc(era)} <span class="fine">${list.length}</span></h2><div class="set-grid">`);
+      list.forEach(tile);
+      html.push(`</div>`);
+    });
+  }
   if (!meta.ready && !meta.sets.length) html.push(`<p class="fine">The catalog is still loading.</p>`);
-  else if (html.length === 3) html.push(`<p class="empty-state">No sets match. ${toad()}</p>`);
+  else if (html.length === 3) html.push(closest ? `<p class="empty-state">No set is started yet. Own a saved card and it sorts to the top. ${toad()}</p>` : `<p class="empty-state">No sets match. ${toad()}</p>`);
   const focused = document.activeElement && document.activeElement.id === "setFind";
   const caret = focused ? document.activeElement.selectionStart : null;
   root.innerHTML = html.join("");
@@ -4656,7 +4753,26 @@ function renderSets(){
     find.oninput = () => renderSets();
     if (focused) { find.focus(); if (caret != null) find.setSelectionRange(caret, caret); }
   }
-  root.querySelectorAll("[data-set]").forEach(btn => btn.onclick = () => openSet(btn.dataset.set));
+  root.querySelectorAll(".set-open[data-set]").forEach(btn => btn.onclick = () => openSet(btn.dataset.set));
+  root.querySelectorAll("[data-open-set]").forEach(bar => {
+    const open = () => openSet(bar.dataset.openSet);
+    bar.addEventListener("click", open);
+    bar.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      open();
+    });
+  });
+  const sortBtn = document.getElementById("setSortClosest");
+  if (sortBtn) sortBtn.onclick = () => {
+    ensureSetProgressSort();
+    setProgressSort = setProgressSort === "closest" ? "" : "closest";
+    const SP = window.BinderSetProgress;
+    if (SP) { try { SP.writePref(localStorage, setProgressSort); } catch (e) {} }
+    renderSets();
+    const again = document.getElementById("setSortClosest");
+    if (again) again.focus();
+  };
   const gemBtn = document.getElementById("openGemfinder");
   if (gemBtn) gemBtn.onclick = () => setGemMode(true);
   bindBrowseModes(root);
@@ -4674,10 +4790,21 @@ async function openSet(id){
     const cards = (set.cards || []).slice().sort((a, b) => numId(a.localId) - numId(b.localId));
     if (!cards.some(c => safeImg(c && c.image))) imageless.add(id);
     rememberSetList(id, { cards, release:set.releaseDate || "", name:set.name || known.name || id });
-    setView = { id, name:set.name || known.name, release:(set.releaseDate || "").slice(0, 4), cards, mode:"flip", loading:false };
-    const tile = meta.sets.find(s => s.id === id);
-    if (tile) tile.year = setView.release;
-  } catch (e) { setView.loading = false; setView.error = true; }
+    if (setView && setView.id === id) {
+      const previous = setView;
+      const mode = previous.mode === "missing" ? "missing" : "flip";
+      setView = {
+        id, name:set.name || known.name, release:(set.releaseDate || "").slice(0, 4), cards, mode, loading:false,
+        missBuilt: mode === "missing" ? !!previous.missBuilt : false,
+        missLeft: mode === "missing" ? previous.missLeft : null,
+        missBusy: false
+      };
+      const tile = meta.sets.find(s => s.id === id);
+      if (tile) tile.year = setView.release;
+    }
+  } catch (e) {
+    if (setView && setView.id === id) { setView.loading = false; setView.error = true; }
+  }
   if (tab === "sets") renderSets();
 }
 function savedIds(){
@@ -4687,24 +4814,45 @@ function savedIds(){
 }
 function renderSetPage(root){
   const s = setView;
+  const focusId = document.activeElement && document.activeElement.id;
   const knownSet = meta.sets.find(x => x.id === s.id);
   const total = setTotal(knownSet) || s.cards.length || 0;
   const saved = wishInSet(s.id);
   const owned = clampedOwned(countOwnedInSet(s.id, s.cards), total);
   const pct = total ? Math.max(0, Math.min(100, Math.round(saved / total * 100))) : 0;
   const progressLine = (total ? saved + " of " + total : String(saved)) + " on your wishlist" + (owned ? " · " + owned + " owned" : "");
-  if (s.mode !== "flip" && s.mode !== "about") s.mode = "flip";
+  if (s.mode !== "flip" && s.mode !== "about" && s.mode !== "missing") s.mode = "flip";
   const art = setArtUrl(knownSet);
   const logo = art ? `<img class="setlogo" alt="" src="${esc(art)}" data-symbol="${esc((knownSet && knownSet.symbol) || "")}">` : "";
+  const knownProg = setProgressFor(knownSet || { id:s.id, name:s.name });
+  const knownBar = progressBarMarkup(knownSet || { id:s.id, name:s.name }, knownProg, false);
+  const pagesOn = s.mode !== "missing";
   root.innerHTML = `<div class="setpage"><div class="sethead"><button class="chip" id="backSets" type="button" aria-label="All sets">←</button>
     ${logo}<div class="setname"><h2>${esc(s.name)}</h2><p class="fine">${esc([s.release, eraOf(s.id), total ? total + " cards" : ""].filter(Boolean).join(" · "))}</p></div></div>
     <div class="setstats">
-      <div class="setmeter"><p class="fine" id="setProgress">${esc(progressLine)}</p><div class="bar" aria-hidden="true"><span style="width:${total ? pct : 0}%"></span></div></div>
-      <button class="chip go" id="swipeSet" type="button">Swipe this set</button>
+      <div class="setmeter"><p class="fine" id="setProgress">${esc(progressLine)}</p><div class="bar" aria-hidden="true"><span style="width:${total ? pct : 0}%"></span></div>${knownBar}</div>
+      <div class="setactions" role="group" aria-label="Set view">
+        <button class="chip${pagesOn ? " on" : ""}" id="showPages" type="button" aria-pressed="${pagesOn ? "true" : "false"}">Pages</button>
+        <button class="chip${pagesOn ? "" : " on"}" id="showMissing" type="button" aria-pressed="${pagesOn ? "false" : "true"}">Missing</button>
+        <button class="chip go" id="swipeSet" type="button">Swipe this set</button>
+      </div>
     </div>
     <div class="setflip" id="setBody"></div></div>`;
   bindSetArt(root);
   document.getElementById("backSets").onclick = () => { setView = null; renderSets(); paintContext(); };
+  document.getElementById("showPages").onclick = () => {
+    if (s.mode !== "missing") return;
+    s.mode = "flip";
+    renderSets();
+  };
+  document.getElementById("showMissing").onclick = () => {
+    if (s.mode === "missing") return;
+    s.mode = "missing";
+    s.missBuilt = false;
+    s.missLeft = null;
+    s.missBusy = false;
+    renderSets();
+  };
   document.getElementById("swipeSet").onclick = () => {
     binderState.discoveryId = "";
     saveBinders();
@@ -4717,7 +4865,13 @@ function renderSetPage(root){
     announce("Swiping " + s.name + ". Right-swipes join your wishlist.");
   };
   const body = document.getElementById("setBody");
-  if (s.loading) { body.innerHTML = `<p>Shuffling ${esc(s.name)}…</p>`; return; }
+  if (s.mode === "missing") {
+    renderMissingDeck(body);
+    restoreSetFocus(focusId);
+    paintContext();
+    return;
+  }
+  if (s.loading) { body.innerHTML = `<p>Shuffling ${esc(s.name)}…</p>`; restoreSetFocus(focusId); return; }
   if (s.error) { body.innerHTML = `<p class="warn">This set didn't load.</p>`; return; }
   if (!s.cards.some(c => safeImg(c && c.image))) {
     body.innerHTML = `<p class="empty-state">No card images for this set yet. ${toad()}</p>`;
@@ -4789,7 +4943,173 @@ function renderSetPage(root){
   }
   document.getElementById("setPrev").onclick = () => turn(-1);
   document.getElementById("setNext").onclick = () => turn(1);
+  restoreSetFocus(focusId);
   paintContext();
+}
+function restoreSetFocus(focusId){
+  if (!focusId) return;
+  const same = document.getElementById(focusId);
+  if (same) { same.focus(); return; }
+  if (focusId === "missCard" || focusId === "missPass" || focusId === "missWish") {
+    const back = document.getElementById("missingBack") || document.getElementById("missAgain") || document.getElementById("showPages");
+    if (back) back.focus();
+  }
+}
+function missingDeckCard(row){
+  const art = window.BinderArt && BinderArt.artFor ? BinderArt.artFor(row.id) : {};
+  return {
+    id: row.id,
+    name: row.name || "Card",
+    set: (setView && setView.name) || "",
+    setId: row.setId || (setView && setView.id) || "",
+    number: row.number || "",
+    image: art.image || "",
+    img: art.img || "",
+    thumb: art.thumb || "",
+    backup: art.backup || ""
+  };
+}
+function advanceMissing(dir){
+  const view = setView;
+  if (!view || view.mode !== "missing" || view.missBusy) return;
+  const queue = view.missLeft || [];
+  const card = queue[0];
+  if (!card) return;
+  view.missBusy = true;
+  const el = document.getElementById("missCard");
+  const go = () => {
+    const current = setView;
+    if (!current || current.id !== view.id || current.mode !== "missing") {
+      view.missBusy = false;
+      return;
+    }
+    const live = current.missLeft || [];
+    if (!live[0] || live[0].id !== card.id) {
+      current.missBusy = false;
+      return;
+    }
+    current.missLeft = live.slice(1);
+    current.missBusy = false;
+    if (dir > 0) {
+      const added = addWish(card);
+      announce((added ? "Saved " : "Already had ") + (card.name || "Card") + " on your wishlist.");
+    } else announce("Passed " + (card.name || "Card") + ".");
+    renderSets();
+  };
+  if (!el || reduceMotion()) { go(); return; }
+  el.style.transition = "transform .18s ease-out";
+  el.style.transform = `translate3d(${dir * 120}%, 0, 0) rotate(${dir * 8}deg)`;
+  setTimeout(go, 190);
+}
+function bindMissingCard(el){
+  if (!el) return;
+  let sx = 0, sy = 0, dx = 0, pid = null, dragged = false;
+  const like = el.querySelector(".like");
+  const nope = el.querySelector(".nope");
+  el.addEventListener("pointerdown", event => {
+    if (event.button) return;
+    pid = event.pointerId;
+    sx = event.clientX;
+    sy = event.clientY;
+    dx = 0;
+    dragged = false;
+    el.style.transition = "none";
+    try { el.setPointerCapture(pid); } catch (e) {}
+  });
+  el.addEventListener("pointermove", event => {
+    if (event.pointerId !== pid) return;
+    dx = event.clientX - sx;
+    const dy = event.clientY - sy;
+    if (!dragged && Math.hypot(dx, dy) > 8) dragged = true;
+    if (!dragged) return;
+    el.style.transform = `translate3d(${dx}px, 0, 0) rotate(${Math.max(-12, Math.min(12, dx / 18))}deg)`;
+    if (like) like.style.opacity = String(Math.max(0, dx / 110));
+    if (nope) nope.style.opacity = String(Math.max(0, -dx / 110));
+  });
+  const finish = event => {
+    if (event.pointerId !== pid) return;
+    pid = null;
+    const dy = event.clientY - sy;
+    if (dragged && Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy)) {
+      advanceMissing(dx > 0 ? 1 : -1);
+      return;
+    }
+    el.style.transition = reduceMotion() ? "none" : "transform .2s ease";
+    el.style.transform = "";
+    if (like) like.style.opacity = "0";
+    if (nope) nope.style.opacity = "0";
+  };
+  el.addEventListener("pointerup", finish);
+  el.addEventListener("pointercancel", finish);
+}
+function missingActions(primary){
+  return `<div class="huntpicks">${primary}<button class="chip" id="missingBack" type="button">Back to the set</button><button class="chip" id="missingAll" type="button">All sets</button></div>`;
+}
+function bindMissingExits(){
+  const back = document.getElementById("missingBack");
+  const all = document.getElementById("missingAll");
+  const again = document.getElementById("missAgain");
+  if (back) back.onclick = () => { if (setView) setView.mode = "flip"; renderSets(); };
+  if (all) all.onclick = () => { setView = null; renderSets(); paintContext(); };
+  if (again) again.onclick = () => {
+    if (!setView) return;
+    setView.missBuilt = false;
+    setView.missLeft = null;
+    setView.missBusy = false;
+    renderSets();
+  };
+}
+function renderMissingDeck(body){
+  const view = setView;
+  if (!view) return;
+  const SP = window.BinderSetProgress;
+  const prog = setProgressFor({ id: view.id, name: view.name });
+  if (!view.missBuilt) {
+    if (!(scrydex && scrydex.ready)) {
+      body.innerHTML = `<p class="fine" role="status">Reading saved cards…</p>`;
+      return;
+    }
+    view.missBuilt = true;
+    view.missLeft = (prog.missing || []).map(missingDeckCard);
+  }
+  const queue = view.missLeft || [];
+  const state = SP ? SP.deckState(prog, queue) : (prog.total ? (prog.complete ? "complete" : (queue.length ? "deck" : "end")) : "unknown");
+  const name = view.name || "This set";
+  if (state === "unknown") {
+    body.innerHTML = `<div class="set-end" role="status"><h3>No cards saved yet</h3><p>This set has no cards in the saved file, so there is no missing pile and no percentage.</p>${toad()}${missingActions("")}</div>`;
+    bindMissingExits();
+    return;
+  }
+  if (state === "complete") {
+    body.innerHTML = `<div class="set-celebrate" role="status"><img class="celebrate-logo" src="assets/brand/two-toads-logo.png" alt="" width="96" height="96">${toad()}<h3>Set complete</h3><p>You own every saved card in ${esc(name)}.</p><p class="fine">${prog.owned} of ${prog.total}</p>${missingActions("")}</div>`;
+    const logo = body.querySelector(".celebrate-logo");
+    if (logo) logo.addEventListener("error", () => logo.remove());
+    bindMissingExits();
+    return;
+  }
+  if (state === "end") {
+    body.innerHTML = `<div class="set-end" role="status"><h3>That's the missing pile</h3><p>You have been through every saved card in ${esc(name)} that you do not own yet. Wishlist saves stay on your list.</p>${toad()}${missingActions(`<button class="chip" id="missAgain" type="button">See them again</button>`)}</div>`;
+    bindMissingExits();
+    return;
+  }
+  const card = queue[0];
+  const left = queue.length;
+  const countLine = left === 1 ? "1 card still missing" : left + " cards still missing";
+  body.innerHTML = `<div class="missdeck"><div class="missstage"><div class="misscard" id="missCard" tabindex="0" role="group" aria-label="${esc(card.name + ", " + name + " #" + card.number + ". Swipe right or press the right arrow to wishlist. Swipe left or press the left arrow to pass.")}"><div class="art"></div><span class="stamp like">WISH!</span><span class="stamp nope">PASS</span></div></div><p class="fine misscount" id="missCount">${esc(countLine)}</p><div class="missacts"><button class="chip" id="missPass" type="button" aria-label="${esc("Pass " + card.name)}">Pass</button><button class="chip go" id="missWish" type="button" aria-label="${esc("Add " + card.name + " to wishlist")}">Wishlist</button></div></div>`;
+  const host = body.querySelector(".art");
+  if (host) paintArt(host, card, { large:true, priority:"high" });
+  bindMissingCard(document.getElementById("missCard"));
+  const deck = body.querySelector(".missdeck");
+  if (deck) deck.addEventListener("keydown", event => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    event.stopPropagation();
+    advanceMissing(event.key === "ArrowRight" ? 1 : -1);
+  });
+  const pass = document.getElementById("missPass");
+  const wishBtn = document.getElementById("missWish");
+  if (pass) pass.onclick = () => advanceMissing(-1);
+  if (wishBtn) wishBtn.onclick = () => advanceMissing(1);
 }
 
 function coverColor(value, optional){

@@ -78,6 +78,45 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 .setpct.zero .pct{font-weight:600;color:var(--ink-2)}
 .wishheart{color:#445238}
 .setpct.zero .wishheart{color:var(--ink-2)}
+.set-grid{align-items:stretch}
+.set-tile{min-width:0}
+.set-open{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;margin:0;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:44px}
+.set-open:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.setprog{width:100%;display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;min-width:0;background:transparent}
+.setprog[data-open-set]{cursor:pointer}
+.setprog-track{flex:1;min-width:0;height:12px;display:flex;gap:2px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff}
+.setprog-own,.setprog-wish{display:block;height:100%;flex:none}
+/* Moss and a deeper rose clear 3:1 on the white track. The token green and rose do not. */
+.setprog-own{background:var(--green-deep,#737863)}
+.setprog-wish{background:#C45C68}
+.setprog.done .setprog-own{background:var(--green-deep,#737863)}
+.setprog-pct{font-family:Nunito,sans-serif;font-weight:800;font-size:13px;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.setprog:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:8px}
+#setSortClosest{max-width:none}
+#setsScroll .setstats{flex-wrap:wrap;align-items:flex-start}
+#setsScroll .setactions{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 180px;justify-content:flex-end}
+#setsScroll .setactions .chip{max-width:none}
+#setsScroll .setactions .go,.missacts .go{margin-left:0}
+#setsScroll .setmeter .setprog{padding-top:2px}
+#setsScroll .setflip > .missdeck,
+#setsScroll .setflip > .set-celebrate,
+#setsScroll .setflip > .set-end{flex:1;min-height:0}
+.missdeck{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0}
+.missstage{container-type:size;flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.misscard{position:relative;height:min(100cqh, calc(100cqw * 88 / 63));width:auto;max-width:100%;aspect-ratio:63/88;border-radius:18px;overflow:hidden;background:#fff;border:2.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink);touch-action:none;cursor:grab}
+.misscard:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+.misscard .art{position:absolute;inset:0;display:flex;background:#f3f1e6}
+.misscard .art img,.misscard .cardback{width:100%;height:100%;object-fit:contain}
+.missacts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;flex:none;width:100%}
+.missacts .chip{max-width:none;min-width:44px;min-height:44px}
+.misscount{margin:0;text-align:center}
+.set-celebrate,.set-end{overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:16px 14px;background:var(--butter,#F3EDC8);border:2.5px solid var(--ink);border-radius:22px;box-shadow:3px 3px 0 var(--ink);min-width:0}
+.set-celebrate h3,.set-end h3{margin:0;font-family:var(--display);font-size:28px;line-height:1.15;color:var(--ink)}
+.set-celebrate p,.set-end p{margin:0;max-width:36ch;color:var(--ink)}
+.celebrate-logo{width:96px;height:96px;object-fit:contain;background:#fff;border-radius:22px;border:2.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.set-celebrate .toad,.set-end .toad{width:72px;height:48px}
+.set-celebrate .huntpicks,.set-end .huntpicks{justify-content:center}
+.set-celebrate .chip,.set-end .chip{max-width:none}
 .era-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:16px 2px 8px;font-size:18px}
 .era-h .fine{font-family:Nunito,sans-serif;font-style:normal;font-weight:800;letter-spacing:0;text-transform:none}
 #setFind{min-height:44px}
