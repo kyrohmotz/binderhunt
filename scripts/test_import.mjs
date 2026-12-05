@@ -228,6 +228,60 @@ assert.equal(back.rows[0].pricePaid, "$1,240.00");
 assert.equal(back.rows[0].grade, "PSA 10");
 assert.equal(Import.moneyText(back.rows[0].pricePaid), "$1,240.00");
 assert.equal(Import.gradeLabel(back.rows[0]), "PSA 10");
+
+function missRow(line, row) {
+  return {
+    status: "unmatched",
+    reason: "No set name, so this row cannot be matched.",
+    row: Object.assign({ line, name: "", set: "", setCode: "", number: "", quantity: 1, condition: "", grade: "", grader: "", pricePaid: "" }, row)
+  };
+}
+const guarded = Import.unmatchedCsv({ rows: [
+  missRow(2, { name: "=1+1", grade: "=10", grader: "+PSA", pricePaid: "@12" }),
+  missRow(3, { name: "+plus" }),
+  missRow(4, { name: "-minus" }),
+  missRow(5, { name: "@at" }),
+  missRow(6, { name: "\tcmd" }),
+  missRow(7, { name: "\rcmd" }),
+  missRow(8, { name: " =1+1" }),
+  missRow(9, { name: "Abra", set: "Base Set", number: "43", grade: "10", grader: "PSA", pricePaid: "4.00" }),
+  missRow(10, { name: "Pikachu, the mouse", set: "Fakemon Island, Home", pricePaid: "$1,240.00", grade: "PSA 10" })
+]});
+assert.match(guarded, /'=1\+1/);
+assert.match(guarded, /'=10/);
+assert.match(guarded, /'\+PSA/);
+assert.match(guarded, /'@12/);
+assert.match(guarded, /'\+plus/);
+assert.match(guarded, /'-minus/);
+assert.match(guarded, /'@at/);
+assert.match(guarded, /'\tcmd/);
+assert.match(guarded, /"'\rcmd"/);
+assert.match(guarded, /' =1\+1/);
+assert.doesNotMatch(guarded, /(^|[,])[=+\-@\t\r]/);
+const guardedBack = Import.parseCsv("\uFEFF" + guarded);
+assert.equal(guardedBack.ok, true, guardedBack.error);
+const guardedByName = new Map(guardedBack.rows.map(row => [row.name, row]));
+assert.equal(guardedByName.get("'=1+1").grade, "'=10");
+assert.equal(guardedByName.get("'=1+1").grader, "'+PSA");
+assert.equal(guardedByName.get("'=1+1").pricePaid, "'@12");
+assert.equal(guardedByName.has("+plus"), false);
+assert.equal(guardedByName.has("'+plus"), true);
+assert.equal(guardedByName.has("-minus"), false);
+assert.equal(guardedByName.has("'-minus"), true);
+assert.equal(guardedByName.has("@at"), false);
+assert.equal(guardedByName.has("'@at"), true);
+assert.equal([...guardedByName.keys()].some(name => name === "\tcmd" || name === "cmd"), false);
+assert.equal([...guardedByName.keys()].filter(name => name.includes("cmd")).every(name => name.charAt(0) === "'"), true);
+assert.equal(guardedByName.get("Abra").set, "Base Set");
+assert.equal(guardedByName.get("Abra").number, "43");
+assert.equal(guardedByName.get("Abra").grade, "10");
+assert.equal(guardedByName.get("Abra").grader, "PSA");
+assert.equal(guardedByName.get("Abra").pricePaid, "4.00");
+assert.equal(guardedByName.get("Abra").name.charAt(0), "A");
+assert.equal(guardedByName.get("Pikachu, the mouse").set, "Fakemon Island, Home");
+assert.equal(guardedByName.get("Pikachu, the mouse").pricePaid, "$1,240.00");
+assert.equal(guardedByName.get("Pikachu, the mouse").grade, "PSA 10");
+assert.match(guarded, /"Pikachu, the mouse"/);
 const clash = Import.indexCatalog([
   { id: "sv01-004", name: "Breloom", setId: "sv01", setName: "Scarlet & Violet", number: "004" },
   { id: "sv01-4", name: "Charmander", setId: "sv01", setName: "Scarlet & Violet", number: "4" }

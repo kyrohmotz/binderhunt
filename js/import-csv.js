@@ -226,8 +226,18 @@
     return "$" + body;
   }
 
+  /* Spreadsheets treat a cell as a formula when = + - @ tab or a carriage
+     return is the first character, even after spaces. A leading quote keeps
+     the unmatched download as text. */
   function csvCell(value) {
-    const text = value == null ? "" : String(value);
+    let text = value == null ? "" : String(value);
+    let risky = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text.charAt(i);
+      if ("=+-@\t\r".indexOf(ch) >= 0) { risky = true; break; }
+      if (!/\s/.test(ch)) break;
+    }
+    if (risky) text = "'" + text;
     if (/[",\r\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
     return text;
   }
