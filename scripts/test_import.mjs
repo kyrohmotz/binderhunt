@@ -16,7 +16,7 @@ const Progress = require(resolve(root, "js/set-progress.js"));
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-29"/);
+assert.match(sw, /const VERSION = "bh-30"/);
 assert.doesNotMatch(readFileSync(resolve(root, "js/import-csv.js"), "utf8"), /fetch\s*\(/);
 assert.doesNotMatch(readFileSync(resolve(root, "js/import-ui.js"), "utf8"), /fetch\s*\(/);
 assert.match(readFileSync(resolve(root, "js/import-ui.js"), "utf8"), /importDownloadMiss/);

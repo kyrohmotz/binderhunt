@@ -1349,7 +1349,7 @@ function normalizeDex(c){
     img:c.image ? safeImg(c.image + "/high.webp") : "", thumb:c.image ? safeImg(c.image + "/low.webp") : "",
     set:(c.set && c.set.name) || "", setId:(c.set && c.set.id) || "", number:c.localId || "",
     rarity:c.rarity || "—", artist:c.illustrator || "", hp:pos(Number(c.hp)) || (Number(c.hp) > 0 ? Number(c.hp) : null),
-    types:c.types || [], flavor:c.description || "", legal:c.legal || null,
+    category:c.category || "", types:c.types || [], flavor:c.description || "", legal:c.legal || null,
     variants:dexUsdVariants(c),
     stampedFirst:(c.variants_detailed || []).some(v => Array.isArray(v.stamp) && v.stamp.some(s => String(s).toLowerCase().includes("1st"))),
     cm:{ avg:pos(cm.avg), low:pos(cm.low), trend:pos(cm.trend), idProduct:cm.idProduct || null, points:avgPoints(cm.avg30, cm.avg7, cm.avg1) },
@@ -1371,7 +1371,7 @@ function normalizePtcg(c){
     source:"pokemontcg.io", id:c.id, name:c.name, holo,
     img:safeImg(c.images && c.images.large), thumb:safeImg(c.images && c.images.small),
     set:(c.set && c.set.name) || "", setId:(c.set && c.set.id) || "", number:c.number || "",
-    rarity:c.rarity || "—", artist:c.artist || "", types:c.types || [],
+    rarity:c.rarity || "—", artist:c.artist || "", category:c.supertype || "", types:c.types || [],
     hp:c.hp == null || c.hp === "" ? null : pos(Number(c.hp)),
     flavor:c.flavorText || "", legal:c.legalities ? { standard:c.legalities.standard === "Legal", expanded:c.legalities.expanded === "Legal" } : null,
     variants, stampedFirst:false,
@@ -8287,9 +8287,90 @@ function syncProfilePane(){
   }
   syncInert();
 }
+function releaseForFake(card){
+  const direct = card && card.releaseDate;
+  if (direct && direct !== "—" && direct !== "…") return direct;
+  const bag = card && card.setId && setLists ? setLists.get(card.setId) : null;
+  if (bag && bag.release) return bag.release;
+  return "";
+}
+function fakeContext(card, variant){
+  const set = (meta.sets || []).find(s => s && s.id === (card && card.setId || ""));
+  const official = set && set.cardCount ? Number(set.cardCount.official) : NaN;
+  const shown = printingMoney(card, variant);
+  const priceLabel = shown ? (money(shown.amount, shown.currency) || "") : "";
+  return {
+    releaseDate: releaseForFake(card),
+    setName: (card && card.set) || (set && set.name) || "",
+    printedTotal: Number.isFinite(official) && official > 0 ? Math.round(official) : null,
+    priceLabel: priceLabel,
+    variantKey: variant && variant.key || ""
+  };
+}
+function fakeOpenNow(){
+  const btn = document.getElementById("fakeToggle");
+  return !!(btn && btn.getAttribute("aria-expanded") === "true");
+}
+function fakeCheckHtml(card, variant, open){
+  const model = BinderFakeCheck.checklist(card, fakeContext(card, variant));
+  const state = BinderFakeCheck.read(localStorage);
+  const items = model.items.map(item => {
+    const on = BinderFakeCheck.isChecked(state, card.id, item.id);
+    return `<li class="fake-row${item.flag ? " fake-flag" : ""}"><label class="fake-item"><input type="checkbox" data-fake="${esc(item.id)}"${on ? " checked" : ""}><span>${esc(item.text)}</span></label></li>`;
+  }).join("");
+  return `<section class="fake-check" aria-labelledby="fakeTitle"><button class="fake-toggle" id="fakeToggle" type="button" aria-expanded="${open ? "true" : "false"}" aria-controls="fakePanel"><span class="fake-title" id="fakeTitle">Spot a fake</span><span class="fake-chev" aria-hidden="true">${open ? "−" : "+"}</span></button><div class="fake-panel" id="fakePanel"${open ? "" : " hidden"}><ul class="fake-list">${items}</ul><p class="fine fake-note">${esc(model.disclaimer)}</p></div></section>`;
+}
+function bindFakeCheck(card){
+  const btn = document.getElementById("fakeToggle");
+  const panel = document.getElementById("fakePanel");
+  if (btn && panel) btn.onclick = () => {
+    const open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    panel.hidden = !open;
+    const chev = btn.querySelector(".fake-chev");
+    if (chev) chev.textContent = open ? "−" : "+";
+    if (!open && panel.contains(document.activeElement)) btn.focus();
+  };
+  const host = document.getElementById("fakeSlot");
+  if (!host) return;
+  host.querySelectorAll("[data-fake]").forEach(input => {
+    input.addEventListener("change", () => {
+      if (!window.BinderFakeCheck) return;
+      BinderFakeCheck.setChecked(localStorage, card.id, input.getAttribute("data-fake"), input.checked);
+    });
+  });
+}
+function mountFakeCheck(card, variant, forceOpen){
+  const host = document.getElementById("fakeSlot");
+  if (!host) return;
+  if (!card || !card.id || card.digital || isDigital(card) || !window.BinderFakeCheck) {
+    host.innerHTML = "";
+    return;
+  }
+  const active = document.activeElement;
+  let focusKind = "";
+  let focusItem = "";
+  if (active && host.contains(active)) {
+    if (active.id === "fakeToggle") focusKind = "toggle";
+    else if (active.getAttribute && /^[a-z]+$/.test(active.getAttribute("data-fake") || "")) {
+      focusKind = "item";
+      focusItem = active.getAttribute("data-fake");
+    }
+  }
+  host.innerHTML = fakeCheckHtml(card, variant, forceOpen === true);
+  bindFakeCheck(card);
+  if (focusKind === "toggle") {
+    const again = document.getElementById("fakeToggle");
+    if (again) again.focus();
+  } else if (focusKind === "item" && focusItem) {
+    const again = host.querySelector('[data-fake="' + focusItem + '"]');
+    if (again) again.focus();
+  }
+}
 function renderProfile(card){
   const marker = profileEl.querySelector("[data-profile-id]");
   const sameCard = !!(marker && card && marker.getAttribute("data-profile-id") === card.id);
+  const keepFakeOpen = sameCard && fakeOpenNow();
   const prevPrice = sameCard ? ((profileEl.querySelector(".market-price") || {}).textContent || "").trim() : "";
   profileCard = card;
   const priceQueued = scrydex.ready && needsPriceFetch(card.id) && !!priceProxyUrl();
@@ -8309,6 +8390,7 @@ function renderProfile(card){
       <button class="iconbtn" id="closeProfile" type="button" aria-label="Close profile">✕</button>
     </div>
     ${story.html}
+    <div id="fakeSlot"></div>
     <div class="profile-rest">
       ${nameHeading(card)}
       ${gemLine}
@@ -8338,6 +8420,7 @@ function renderProfile(card){
     paintArt(thumb, card, { large:true });
     thumb.onclick = () => openShowcase(card, thumb);
   }
+  mountFakeCheck(card, story.variant, keepFakeOpen);
   document.getElementById("closeProfile").onclick = closeProfile;
   profileEl.querySelectorAll("[data-variant]").forEach(btn => btn.onclick = () => {
     const key = btn.dataset.variant;
@@ -8370,6 +8453,7 @@ function renderProfile(card){
       if (profileCard && profileCard.id === card.id) {
         const node = [...profileEl.querySelectorAll(".fact")].find(n => (n.querySelector("span") || {}).textContent === "Release");
         if (node) node.querySelector("b").textContent = card.releaseDate;
+        if (card.releaseDate && card.releaseDate !== "—") mountFakeCheck(card, undefined, fakeOpenNow());
       }
     }).catch(() => {});
   }
@@ -8819,6 +8903,7 @@ loadMeta().then(() => {
   paintChips();
   paintCount();
   paintContext();
+  if (profilePinned && profileCard && profileEl && !profileEl.hidden) mountFakeCheck(profileCard, undefined, fakeOpenNow());
 }).catch(() => {});
 const RECENT_KEY = "bh.recent.v1";
 const PWA_KEY = "bh.pwa.v1";
