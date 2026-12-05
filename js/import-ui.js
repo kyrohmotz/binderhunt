@@ -21,6 +21,7 @@
     index: null,
     error: "",
     notice: "",
+    flash: "",
     busy: false,
     ready: false,
     timer: 0
@@ -54,16 +55,18 @@
     if (!state.report) return state.notice || "";
     const counts = lib.summarize(state.report);
     const planned = currentPlan();
+    const dest = state.destination === "wish" ? "the wishlist" : "Owned";
     const bits = [];
-    bits.push(planned.add.length === 1 ? "1 new card" : planned.add.length + " new cards");
-    if (counts.ambiguous) bits.push(counts.ambiguous === 1 ? "1 needs a pick" : counts.ambiguous + " need a pick");
+    bits.push(counts.matched === 1 ? "1 matched" : counts.matched + " matched");
+    if (planned.unresolved) bits.push(planned.unresolved === 1 ? "1 needs a pick" : planned.unresolved + " need a pick");
     const missed = counts.unmatched + counts.skipped;
     if (missed) bits.push(missed === 1 ? "1 not matched" : missed + " not matched");
+    bits.push(planned.add.length === 1 ? "1 new card for " + dest : planned.add.length + " new cards for " + dest);
     const saved = planned.duplicate.filter(row => row.because === "saved").length;
     const repeated = planned.duplicate.length - saved;
     if (saved) bits.push(saved === 1 ? "1 already saved" : saved + " already saved");
     if (repeated) bits.push(repeated === 1 ? "1 repeated in this file" : repeated + " repeated in this file");
-    if (planned.unresolved) bits.push(planned.unresolved === 1 ? "1 pick still open" : planned.unresolved + " picks still open");
+    if (state.flash) bits.push(state.flash);
     if (state.notice) bits.push(state.notice);
     const clean = bits.map(bit => String(bit).replace(/\.+$/, "").trim()).filter(Boolean);
     return clean.join(". ") + ".";
@@ -81,6 +84,11 @@
     if (card && card.setName) bits.push(card.setName);
     if (card && card.number) bits.push("#" + card.number);
     if (row && row.condition) bits.push(row.condition);
+    const lib = api();
+    const grade = lib && row ? lib.gradeLabel(row) : "";
+    if (grade) bits.push(grade);
+    const paid = lib && row ? lib.moneyText(row.pricePaid) : "";
+    if (paid) bits.push("Paid " + paid);
     if (row && row.quantity > 1) bits.push("×" + row.quantity);
     return bits.join(" · ");
   }
@@ -133,6 +141,9 @@
       else have.push(item);
     });
     const html = [];
+    const counts = lib ? lib.summarize(state.report) : { matched: 0, ambiguous: 0, unmatched: 0, skipped: 0 };
+    const missedCount = counts.unmatched + counts.skipped;
+    html.push(`<ul class="import-counts" aria-label="Import preview"><li class="is-matched"><b>${counts.matched}</b> <small>matched</small></li><li class="is-pick"><b>${planned.unresolved}</b> <small>to pick</small></li><li class="is-miss"><b>${missedCount}</b> <small>not matched</small></li></ul>`);
     html.push(`<section class="import-block"><h3>Matched <span class="fine">${will.length + have.length}</span></h3>`);
     if (!will.length && !have.length) html.push(`<p class="fine">No rows matched a card yet.</p>`);
     else {
@@ -153,7 +164,8 @@
     }
     html.push(`</section>`);
     if (ambiguous.length) {
-      html.push(`<section class="import-block"><h3>Needs a pick <span class="fine">${ambiguous.length}</span></h3>`);
+      const pickTitle = planned.unresolved ? "Needs a pick" : "Picked";
+      html.push(`<section class="import-block"><h3>${pickTitle} <span class="fine">${ambiguous.length}</span></h3>`);
       ambiguous.forEach(item => {
         const line = item.row.line;
         const pick = state.picks[line];
@@ -169,7 +181,8 @@
       html.push(`</section>`);
     }
     if (missed.length) {
-      html.push(`<section class="import-block"><h3>Not matched <span class="fine">${missed.length}</span></h3><ul class="import-miss">`);
+      const downloadLabel = "Download " + missed.length + (missed.length === 1 ? " unmatched row" : " unmatched rows") + " as CSV";
+      html.push(`<section class="import-block"><h3>Not matched <span class="fine">${missed.length}</span></h3><button type="button" class="import-download" id="importDownloadMiss">${esc(downloadLabel)}</button><ul class="import-miss">`);
       missed.slice(0, SHOW_MISSED).forEach(item => {
         html.push(`<li><b>Row ${esc(String(item.row.line))}: ${esc(rowLabel(item.row))}</b><span class="fine">${esc(item.reason)}</span></li>`);
       });
@@ -192,6 +205,7 @@
   }
 
   function applyText(text, notice) {
+    state.flash = "";
     state.text = String(text || "");
     state.notice = notice || "";
     state.picks = {};
@@ -286,6 +300,11 @@
       state.destination = "wish";
       paintResults();
     });
+    if (results) results.addEventListener("click", event => {
+      const btn = event.target && event.target.closest ? event.target.closest("#importDownloadMiss") : null;
+      if (!btn) return;
+      downloadUnmatched();
+    });
     if (results) results.addEventListener("change", event => {
       const input = event.target;
       if (!input || input.type !== "radio" || !input.name || input.name.indexOf("importPick-") !== 0) return;
@@ -300,6 +319,26 @@
     });
     if (confirm) confirm.addEventListener("click", onConfirm);
     if (undo) undo.addEventListener("click", onUndo);
+  }
+
+  function downloadUnmatched() {
+    const lib = api();
+    const button = document.getElementById("importDownloadMiss");
+    if (!lib || !state.report) return;
+    const body = lib.unmatchedCsv(state.report);
+    const blob = new Blob(["\uFEFF" + body], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "binderhunt-unmatched.csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    state.flash = "Unmatched CSV downloaded.";
+    const live = document.getElementById("importLive");
+    if (live) live.textContent = summaryText();
+    if (button) button.focus();
   }
 
   function onConfirm() {
@@ -321,7 +360,6 @@
     const dest = result.destination === "wish" ? "the wishlist" : "Owned";
     const count = result.added.length;
     state.notice = "Added " + count + (count === 1 ? " card to " : " cards to ") + dest + ". Undo removes only this import.";
-    state.picks = {};
     paintResults();
     const undo = document.getElementById("importUndo");
     if (undo && !undo.hidden) undo.focus();
@@ -356,10 +394,10 @@
 
   function shell() {
     return `<div class="import-scroll" id="importScroll"><div class="import-form">
-      <p class="fine">Paste a Collectr, TCGplayer, or other CSV. Matching uses the card list already saved in BinderHunt. Nothing is written until you add the cards.</p>
+      <p class="fine">Paste a Collectr, TCGplayer, or other CSV. Matching uses the card list already saved in BinderHunt. Nothing is written until you add the cards. A grade or a price paid is shown here only.</p>
       <label class="import-file">CSV file<input id="importFile" type="file" accept=".csv,text/csv,text/plain"></label>
       <label class="import-file" for="importPaste">Or paste CSV<textarea id="importPaste" class="import-paste" spellcheck="false"></textarea></label>
-      <p id="importLive" class="fine import-live" role="status" aria-live="polite"></p>
+      <p id="importLive" class="fine import-live" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
     <div id="importResults"></div></div>
     <div class="import-actions">
@@ -416,6 +454,7 @@
     state.report = null;
     state.error = "";
     state.notice = "";
+    state.flash = "";
     if (!root) return;
     root.innerHTML = shell();
     bindForm();

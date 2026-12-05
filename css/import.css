@@ -35,7 +35,7 @@ html.reduce .import-row:active{transform:none}
   overflow:hidden;
   gap:0;
 }
-.import-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:8px}
+.import-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:20px}
 .import-form,.import-block,.import-actions{min-width:0}
 .import-form p,.import-block p,.import-miss li,.import-card b,.import-card span{overflow-wrap:anywhere}
 .import-file{display:flex;flex-direction:column;gap:4px;font-family:var(--display);font-weight:700;margin:8px 0;max-width:100%;min-width:0}
@@ -61,6 +61,45 @@ html.reduce .import-row:active{transform:none}
   line-height:1.45;
 }
 .import-live{margin:8px 0 0}
+.import-counts{
+  list-style:none;
+  margin:8px 0 0;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+.import-counts li{
+  background:#fff;
+  border:2.5px solid var(--ink);
+  border-radius:14px;
+  padding:8px;
+  box-shadow:2px 2px 0 var(--ink);
+  min-width:0;
+}
+.import-counts b,.import-counts small{display:block;overflow-wrap:anywhere}
+.import-counts b{font-family:var(--display);font-weight:700;font-size:22px;line-height:1.1}
+.import-counts small{font-size:12px;line-height:1.2;font-weight:700;margin-top:2px}
+.import-counts .is-matched{background:var(--sage)}
+.import-counts .is-pick{background:var(--rose)}
+.import-counts .is-miss{background:var(--sky)}
+.import-download{
+  width:100%;
+  margin:0 0 8px;
+  min-height:48px;
+  border:2.5px solid var(--ink);
+  border-radius:999px;
+  font-family:var(--display);
+  font-weight:700;
+  box-shadow:3px 3px 0 var(--ink);
+  background:#fff;
+  color:var(--ink);
+}
+.import-download:active{transform:scale(.98)}
+html.reduce .import-download:active{transform:none}
+@media (prefers-reduced-motion:reduce){
+  html:not(.motion-on) .import-download:active{transform:none}
+}
 .import-block{margin-top:12px}
 .import-block h3{
   font-family:var(--display);

@@ -4,6 +4,9 @@
    anything and does not write storage until commit() is called.
    Owned cards use bh.owned.v1. Wishlist cards use binderhuntWish.
    The last import is remembered at bh.import.undo.v1 so it can be undone.
+   Grade, grading company, and price paid are read for the preview and the
+   unmatched download. They are not written into owned or wishlist rows.
+   Set completion reads bh.owned.v1. This file does not write bh.setprogress.v1.
    Keys the import does not change are left untouched, including when
    they are missing. */
 (function (root, factory) {
@@ -16,18 +19,32 @@
   const UNDO_KEY = "bh.import.undo.v1";
   const MAX_ROWS = 5000;
 
+  /* Collectr inventory exports use Product Name, Set, Card Number, Quantity,
+     Card Condition, Grade, and Average Cost Paid. "Market Price (As of …)"
+     and Price Override are a snapshot, not the price paid. TCGplayer uses
+     Product Name, Set Name, Number, Total Quantity, and Condition. A generic
+     file can use Card Name, Set Name, Set Code, and Card Number. */
   const FIELD_ALIASES = [
-    ["setCode", ["set code", "setcode", "set id", "set abbreviation"]],
+    ["setCode", ["set code", "setcode", "set id", "set abbreviation", "expansion code"]],
     ["number", ["card number", "collector number", "collector no", "card no", "number", "num", "collector"]],
     ["quantity", ["total quantity", "quantity", "qty", "copies", "owned quantity"]],
     ["condition", ["card condition", "condition", "cond"]],
-    ["set", ["set name", "setname", "expansion", "series", "set"]],
+    ["grader", ["grading company", "grade company", "grading service", "grader", "graded by"]],
+    ["grade", ["card grade", "grade"]],
+    ["pricePaid", ["average cost paid", "avg cost paid", "average cost", "avg cost", "cost paid", "price paid", "purchase price", "purchase cost", "cost basis", "amount paid", "your price", "paid", "cost"]],
+    ["set", ["set name", "setname", "expansion", "series", "set", "edition"]],
     ["name", ["product name", "card name", "simple name", "name", "title", "card"]]
   ];
+  const GRADE_COMPANY = /^(?:psa|bgs|cgc|sgc|ace|tag|hga|gma|csg|ags)$/i;
+  const UNGRADED = /^(?:ungraded|raw|n\/a|na|none|not graded|unrated|-)$/i;
 
   const TRAILING_SET = ["reverse holofoil", "reverse holo", "1st edition", "first edition", "unlimited", "shadowless", "holofoil", "holo"];
   const STOP_SET = { set: 1, card: 1, cards: 1, pokemon: 1, tcg: 1, the: 1, promo: 1, collection: 1, series: 1, expansion: 1 };
   const VARIANT_PARENS = /^(?:holo|holofoil|reverse holo|reverse holofoil|normal|unlimited|1st edition|first edition|shadowless|staff|prize pack)$/i;
+  const PRINTING_DASH = new RegExp("[-–—]\\s*(?:" + TRAILING_SET.map(word => word.replace(/\s+/g, "\\s+")).join("|") + ")\\s*$", "i");
+  /* Longer mechanics first so VMAX is not read as V. ex and EX fold together. */
+  const NAME_SUFFIXES = ["vmax", "vstar", "break", "prime", "legend", "lvx", "gx", "ex", "v"];
+  const OWNER_MARK = /^(.*?)\s*['\u2019\u2018\u02BC\uFF07]s\b([\s\S]*)$/i;
 
   /* TCGplayer set codes that are not the TCGdex set id. Names still win when
      the set column resolves on its own. */
@@ -156,6 +173,99 @@
     return n;
   }
 
+  function prettyCompany(value) {
+    const text = norm(value);
+    if (!text) return "";
+    if (GRADE_COMPANY.test(text)) return text.toUpperCase();
+    return text;
+  }
+
+  function gradeLabel(row) {
+    if (!row) return "";
+    let company = norm(row.grader);
+    let grade = norm(row.grade);
+    if (grade) {
+      const parts = grade.split(/\s+/);
+      if (parts.length >= 2 && GRADE_COMPANY.test(parts[0])) {
+        if (!company) company = parts[0];
+        grade = parts.slice(1).join(" ");
+      }
+    }
+    if (!grade || UNGRADED.test(grade)) return "";
+    if (company) return prettyCompany(company) + " " + grade;
+    return grade;
+  }
+
+  function parseMoney(value) {
+    if (typeof value === "number") {
+      if (!Number.isFinite(value) || value <= 0) return null;
+      const cents = Math.round(value * 100);
+      return cents > 0 ? cents / 100 : null;
+    }
+    const text = norm(value).replace(/[$€£¥]/g, "").replace(/,/g, "").trim();
+    if (!text) return null;
+    const match = text.match(/^(-?\d+(?:\.\d+)?)(?:\s*(?:usd|eur|gbp))?$/i);
+    if (!match) return null;
+    const n = Number(match[1]);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const cents = Math.round(n * 100);
+    if (!Number.isFinite(cents) || cents <= 0) return null;
+    return cents / 100;
+  }
+
+  function moneyText(value) {
+    const n = parseMoney(value);
+    if (n == null) return "";
+    const cents = Math.round(n * 100);
+    if (!Number.isFinite(cents) || cents <= 0) return "";
+    const whole = Math.floor(cents / 100);
+    const frac = String(cents % 100).padStart(2, "0");
+    const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const body = grouped + "." + frac;
+    if (body === "0.00" || body === "NaN") return "";
+    return "$" + body;
+  }
+
+  /* Spreadsheets treat a cell as a formula when = + - @ tab or a carriage
+     return is the first character, even after spaces. A leading quote keeps
+     the unmatched download as text. */
+  function csvCell(value) {
+    let text = value == null ? "" : String(value);
+    let risky = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text.charAt(i);
+      if ("=+-@\t\r".indexOf(ch) >= 0) { risky = true; break; }
+      if (!/\s/.test(ch)) break;
+    }
+    if (risky) text = "'" + text;
+    if (/[",\r\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function unmatchedCsv(report) {
+    const rows = report && Array.isArray(report.rows) ? report.rows : [];
+    const header = ["line", "name", "set", "set code", "number", "quantity", "condition", "grade", "grading company", "price paid", "reason"];
+    const lines = [header.join(",")];
+    rows.forEach(item => {
+      if (!item || (item.status !== "unmatched" && item.status !== "skipped")) return;
+      const row = item.row || {};
+      lines.push([
+        row.line == null ? "" : row.line,
+        row.name,
+        row.set,
+        row.setCode,
+        row.number,
+        row.quantity == null ? "" : row.quantity,
+        row.condition,
+        row.grade,
+        row.grader,
+        row.pricePaid,
+        item.reason
+      ].map(csvCell).join(","));
+    });
+    return lines.join("\r\n") + "\r\n";
+  }
+
   function parseCsv(text) {
     let src = String(text == null ? "" : text);
     if (src.charCodeAt(0) === 0xFEFF) src = src.slice(1);
@@ -240,6 +350,9 @@
         number: take("number"),
         quantity: parseQty(columns.quantity == null ? "" : (cells[columns.quantity] || "")),
         condition: take("condition"),
+        grade: take("grade"),
+        grader: take("grader"),
+        pricePaid: take("pricePaid"),
         setCode: take("setCode")
       });
     }
@@ -416,6 +529,74 @@
     return (" " + hay + " ").indexOf(" " + needle + " ") >= 0;
   }
 
+  /* "PikachuV" and "CharizardVMAX" are the same cards as "Pikachu V" and
+     "Charizard VMAX". A lowercase "ex" or "v" glued on stays put, so
+     Toxapex and Smoliv are not read as mechanics. */
+  function loosenMechanics(value) {
+    return String(value == null ? "" : value)
+      .replace(/([a-z])(?=(?:VMAX|VSTAR|BREAK|Prime|LEGEND|GX|EX|LV\.?X|V)(?![A-Za-z]))/g, "$1 ")
+      .replace(/([a-z])(?=(?:vmax|vstar|break|prime|legend|gx|lvx|lv\.x)(?![a-z]))/g, "$1 ");
+  }
+
+  function squashName(value) {
+    return fold(value)
+      .replace(/['\u2019\u2018\u02BC\uFF07]/g, "")
+      .replace(/lv\s*\.?\s*x\b/g, " lvx ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function peelSuffix(tokens) {
+    if (!tokens.length) return { suffix: "", tokens };
+    const last = tokens[tokens.length - 1];
+    for (let i = 0; i < NAME_SUFFIXES.length; i++) {
+      if (last === NAME_SUFFIXES[i]) return { suffix: last, tokens: tokens.slice(0, -1) };
+    }
+    return { suffix: "", tokens };
+  }
+
+  /* Identity used only to confirm a number hit. The name index still uses
+     normName, so a shorter name cannot take a different card's slot. */
+  function nameIdentity(value) {
+    let s = fold(loosenMechanics(value));
+    if (!s) return null;
+    s = s.replace(/♀/g, " f ").replace(/♂/g, " m ");
+    const comma = s.indexOf(",");
+    if (comma >= 0) s = s.slice(0, comma);
+    s = s.replace(/\(([^)]*)\)/g, (all, inner) => (VARIANT_PARENS.test(norm(inner)) ? " " : all));
+    let guard = 0;
+    while (s && guard++ < 4) {
+      const next = s.replace(PRINTING_DASH, "");
+      if (next === s) break;
+      s = next;
+    }
+    s = s.replace(/#?\s*\d+\s*\/\s*\d+\s*$/g, " ").trim();
+    if (!s) return { prefix: "", base: "", suffix: "" };
+    let prefix = "";
+    const owner = s.match(OWNER_MARK);
+    if (owner && norm(owner[1])) {
+      prefix = owner[1];
+      s = owner[2];
+    }
+    prefix = squashName(prefix);
+    let tokens = squashName(s).split(" ").filter(Boolean);
+    if ((tokens[0] === "dark" || tokens[0] === "light") && tokens.length > 1) {
+      prefix = prefix ? prefix + " " + tokens[0] : tokens[0];
+      tokens = tokens.slice(1);
+    }
+    const peeled = peelSuffix(tokens);
+    return { prefix, base: peeled.tokens.join(" "), suffix: peeled.suffix };
+  }
+
+  function nameAgrees(rowName, cardName) {
+    if (!norm(rowName) || !norm(cardName)) return true;
+    const row = nameIdentity(rowName);
+    const card = nameIdentity(cardName);
+    if (!row || !card) return true;
+    return row.prefix === card.prefix && row.base === card.base && row.suffix === card.suffix;
+  }
+
   function isLoose(query, name) {
     if (!query || !name || query === name) return false;
     if (query.length < 4 || STOP_SET[query]) return false;
@@ -466,13 +647,34 @@
     return byCode;
   }
 
-  function cardsForNumber(index, setId, number) {
+  function cardsForNumber(index, setId, number, rowName) {
     const keys = numberKeys(number);
+    const groups = [];
     for (let i = 0; i < keys.length; i++) {
       const list = index.byNumber.get(setId + "\0" + keys[i]);
-      if (list && list.length) return list.slice();
+      if (list && list.length) groups.push(list.slice());
     }
-    return [];
+    if (!groups.length) return { cards: [], conflict: false };
+    if (!normName(rowName)) return { cards: groups[0], conflict: false };
+    for (let i = 0; i < groups.length; i++) {
+      const agreed = groups[i].filter(card => nameAgrees(rowName, card.name));
+      if (agreed.length) return { cards: agreed, conflict: false };
+    }
+    return { cards: groups[0], conflict: true };
+  }
+
+  function numberChoice(index, setIds, number, rowName) {
+    const agreed = [];
+    const conflict = [];
+    (setIds || []).forEach(id => {
+      const hit = cardsForNumber(index, id, number, rowName);
+      if (!hit.cards.length) return;
+      const bucket = hit.conflict ? conflict : agreed;
+      bucket.push.apply(bucket, hit.cards);
+    });
+    if (agreed.length) return { cards: uniqueCards(agreed), conflict: false };
+    if (conflict.length) return { cards: uniqueCards(conflict), conflict: true };
+    return { cards: [], conflict: false };
   }
 
   function cardsForName(index, setId, name) {
@@ -527,19 +729,21 @@
     if (row.quantity === 0) return { status: "skipped", via: "", row, card: null, choices: [], reason: "Quantity is 0." };
     if (!row.name && !row.number) return unmatched(row, "This row has no card name or number.");
     let sets = resolveSets(index, row.set, row.setCode);
-    if (sets.length > 1 && row.number) {
-      const narrowed = sets.filter(id => cardsForNumber(index, id, row.number).length);
-      if (narrowed.length === 1) sets = narrowed;
-      else if (narrowed.length > 1) {
-        const cards = uniqueCards(narrowed.flatMap(id => cardsForNumber(index, id, row.number)));
-        if (cards.length === 1) return matched(row, cards[0], "number");
-        if (cards.length > 1) return ambiguous(row, cards, "That number is in more than one set matching " + (quote(row.set) || "that name") + ".");
-      }
+    const numberHit = row.number && sets.length ? numberChoice(index, sets, row.number, row.name) : { cards: [], conflict: false };
+    if (numberHit.cards.length && !numberHit.conflict) {
+      if (numberHit.cards.length === 1) return matched(row, numberHit.cards[0], "number");
+      const reason = sets.length > 1
+        ? "That number is in more than one set matching " + (quote(row.set) || "that name") + "."
+        : "Several cards share that set and number.";
+      return ambiguous(row, numberHit.cards, reason);
     }
-    if (sets.length === 1 && row.number) {
-      const cards = cardsForNumber(index, sets[0], row.number);
-      if (cards.length === 1) return matched(row, cards[0], "number");
-      if (cards.length > 1) return ambiguous(row, cards, "Several cards share that set and number.");
+    if (numberHit.conflict && numberHit.cards.length) {
+      const names = [];
+      numberHit.cards.forEach(card => {
+        if (card && card.name && names.indexOf(card.name) < 0 && names.length < 3) names.push(card.name);
+      });
+      const shown = names.join(", ") || "a different card";
+      return ambiguous(row, numberHit.cards, "Number " + row.number + " is " + shown + ", not " + row.name + ".");
     }
     const nameSets = sets.length ? sets : [];
     if (row.name && nameSets.length) {
@@ -780,6 +984,9 @@
     KEYS: { owned: OWNED_KEY, wish: WISH_KEY, undo: UNDO_KEY },
     MAX_ROWS,
     parseCsv,
+    gradeLabel,
+    moneyText,
+    unmatchedCsv,
     cardsFromPools,
     cardsFromCache,
     mergeCards,

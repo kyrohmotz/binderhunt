@@ -18,7 +18,7 @@ const Value = require(resolve(root, "js/value.js"));
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-28"/);
+assert.match(sw, /const VERSION = "bh-29"/);
 assert.match(sw, /"js\/movers\.js"/);
 assert.match(sw, /"js\/movers-ui\.js"/);
 assert.match(sw, /"css\/movers\.css"/);
@@ -505,7 +505,7 @@ note(keys.targets === beforeKeys.targets, "bh.targets.v1 was not rewritten");
 note(keys.value === beforeKeys.value, "bh.value.v1 was not rewritten");
 note(keys.dex === beforeKeys.dex, "bh.dex.v1 was not rewritten");
 
-await page.locator(".mover-row", { hasText: "Charizard" }).click();
+await page.locator(".mover-row", { has: page.locator(".mover-name", { hasText: /^\s*Charizard\s*$/ }) }).click();
 await page.waitForSelector("#profile:not([hidden])");
 const profile = await page.evaluate(() => {
   const el = document.getElementById("profile");
