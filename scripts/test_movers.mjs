@@ -505,7 +505,7 @@ note(keys.targets === beforeKeys.targets, "bh.targets.v1 was not rewritten");
 note(keys.value === beforeKeys.value, "bh.value.v1 was not rewritten");
 note(keys.dex === beforeKeys.dex, "bh.dex.v1 was not rewritten");
 
-await page.locator(".mover-row", { hasText: "Charizard" }).click();
+await page.locator(".mover-row", { has: page.locator(".mover-name", { hasText: /^\s*Charizard\s*$/ }) }).click();
 await page.waitForSelector("#profile:not([hidden])");
 const profile = await page.evaluate(() => {
   const el = document.getElementById("profile");

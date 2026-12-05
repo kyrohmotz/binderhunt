@@ -388,4 +388,115 @@ const realEggs = Import.matchRows([{ line: 3, name: "Exeggcute", set: "Surging S
 assert.equal(realEggs.rows[0].status, "ambiguous");
 assert.equal(realEggs.rows[0].choices.length >= 2, true);
 
+function importRow(line, name, set, number, pricePaid) {
+  return { line, name, set, number, quantity: 1, condition: "", grade: "", grader: "", pricePaid: pricePaid || "", setCode: "" };
+}
+const sameCard = Import.matchRows([
+  importRow(2, "Charizard VMAX", "Darkness Ablaze", "20"),
+  importRow(3, "Pikachu V", "Vivid Voltage", "43"),
+  importRow(4, "PikachuV", "Vivid Voltage", "43"),
+  importRow(5, "CharizardVMAX", "Darkness Ablaze", "20"),
+  importRow(6, "Mew EX", "151", "151"),
+  importRow(7, "Mew-EX", "151", "151"),
+  importRow(8, "MewEX", "151", "151"),
+  importRow(9, "Pikachu, the mouse", "Base Set", "58"),
+  importRow(10, "Pikachu (Reverse Holofoil)", "Base Set", "58"),
+  importRow(11, "Charizard - Holofoil", "Base Set", "4"),
+  importRow(12, "Charizard - 1st Edition", "Base Set", "4"),
+  importRow(13, "Flabebe", "Flashfire", "62"),
+  importRow(14, "Farfetch\u2019d", "Base Set", "27"),
+  importRow(15, "Farfetchd", "Base Set", "27"),
+  importRow(16, "Nidoran\u2640", "Legendary Collection", "82"),
+  importRow(17, "Dark Charizard", "Team Rocket", "4"),
+  importRow(18, "Brock's Geodude", "Gym Heroes", "66")
+], real);
+const sameByLine = new Map(sameCard.rows.map(row => [row.row.line, row]));
+assert.equal(sameByLine.get(2).status, "matched");
+assert.equal(sameByLine.get(2).card.id, "swsh3-20");
+assert.equal(sameByLine.get(2).card.name, "Charizard VMAX");
+assert.equal(sameByLine.get(3).card.id, "swsh4-43");
+assert.equal(sameByLine.get(3).card.name, "Pikachu V");
+assert.equal(sameByLine.get(4).card.id, "swsh4-43");
+assert.equal(sameByLine.get(5).card.id, "swsh3-20");
+assert.equal(sameByLine.get(6).status, "matched");
+assert.equal(sameByLine.get(6).via, "number");
+assert.equal(sameByLine.get(6).card.id, "sv03.5-151");
+assert.equal(sameByLine.get(6).card.name, "Mew ex");
+assert.equal(sameByLine.get(7).card.id, "sv03.5-151");
+assert.equal(sameByLine.get(8).card.id, "sv03.5-151");
+assert.equal(sameByLine.get(9).status, "matched");
+assert.equal(sameByLine.get(9).via, "number");
+assert.equal(sameByLine.get(9).card.id, "base1-58");
+assert.equal(sameByLine.get(9).card.name, "Pikachu");
+assert.equal(sameByLine.get(10).card.id, "base1-58");
+assert.equal(sameByLine.get(11).card.id, "base1-4");
+assert.equal(sameByLine.get(12).card.id, "base1-4");
+assert.equal(sameByLine.get(13).card.id, "xy2-62");
+assert.equal(sameByLine.get(13).card.name, "Flabébé");
+assert.equal(sameByLine.get(14).card.id, "base1-27");
+assert.equal(sameByLine.get(14).card.name, "Farfetch'd");
+assert.equal(sameByLine.get(15).card.id, "base1-27");
+assert.equal(sameByLine.get(16).card.id, "lc-82");
+assert.equal(sameByLine.get(16).card.name, "Nidoran ♀");
+assert.equal(sameByLine.get(17).card.id, "base5-4");
+assert.equal(sameByLine.get(17).card.name, "Dark Charizard");
+assert.equal(sameByLine.get(18).card.id, "gym1-66");
+assert.equal(sameByLine.get(18).card.name, "Brock's Geodude");
+
+const mewExCatalog = Import.indexCatalog([
+  { id: "ex12-1", name: "Mew EX", setId: "ex12", setName: "Legend Maker", number: "1" }
+]);
+const mewExLower = Import.matchRows([importRow(1, "Mew ex", "Legend Maker", "1")], mewExCatalog);
+assert.equal(mewExLower.rows[0].status, "matched");
+assert.equal(mewExLower.rows[0].card.id, "ex12-1");
+assert.equal(mewExLower.rows[0].card.name, "Mew EX");
+
+const lvxCatalog = Import.indexCatalog([
+  { id: "dp1-1", name: "Charizard G LV.X", setId: "dp1", setName: "Diamond and Pearl", number: "1" }
+]);
+assert.equal(Import.matchRows([importRow(1, "Charizard G LVX", "Diamond and Pearl", "1")], lvxCatalog).rows[0].status, "matched");
+assert.equal(Import.matchRows([importRow(1, "Charizard G Lv. X", "Diamond and Pearl", "1")], lvxCatalog).rows[0].status, "matched");
+assert.equal(Import.matchRows([importRow(1, "Charizard", "Diamond and Pearl", "1")], lvxCatalog).rows[0].status, "ambiguous");
+
+const speciesCatalog = Import.indexCatalog([
+  { id: "sm1-1", name: "Toxapex", setId: "sm1", setName: "Sun and Moon", number: "1" },
+  { id: "sv1-1", name: "Smoliv", setId: "sv1", setName: "Sample Set", number: "2" }
+]);
+assert.equal(Import.matchRows([importRow(1, "Toxapex", "Sun and Moon", "1")], speciesCatalog).rows[0].status, "matched");
+assert.equal(Import.matchRows([importRow(1, "Toxap ex", "Sun and Moon", "1")], speciesCatalog).rows[0].status, "ambiguous");
+assert.equal(Import.matchRows([importRow(1, "Smoliv", "Sample Set", "2")], speciesCatalog).rows[0].status, "matched");
+assert.equal(Import.matchRows([importRow(1, "Smoli V", "Sample Set", "2")], speciesCatalog).rows[0].status, "ambiguous");
+
+const wrongCard = Import.matchRows([
+  importRow(2, "Charizard VMAX", "Base Set", "4", "8.00"),
+  importRow(3, "Pikachu", "Vivid Voltage", "43"),
+  importRow(4, "Charizard", "Darkness Ablaze", "20"),
+  importRow(5, "Mew", "Scarlet & Violet", "4"),
+  importRow(6, "Charmander", "Scarlet & Violet", "004", "0"),
+  importRow(7, "Charizard", "Team Rocket", "4"),
+  importRow(8, "Geodude", "Gym Heroes", "66"),
+  importRow(9, "Charizard V", "Darkness Ablaze", "20")
+], real);
+wrongCard.rows.forEach(row => {
+  assert.equal(row.status, "ambiguous", row.row.name + " " + row.status);
+  assert.equal(row.card, null);
+});
+assert.equal(wrongCard.rows[0].choices.some(card => card.id === "base1-4" && card.name === "Charizard"), true);
+assert.equal(wrongCard.rows[1].choices.some(card => card.id === "swsh4-43" && card.name === "Pikachu V"), true);
+assert.equal(wrongCard.rows[2].choices.some(card => card.id === "swsh3-20" && card.name === "Charizard VMAX"), true);
+assert.equal(wrongCard.rows[3].choices.some(card => card.id === "sv01-004" && card.name === "Breloom"), true);
+assert.equal(wrongCard.rows[4].choices.some(card => card.id === "sv01-004" && card.name === "Breloom"), true);
+assert.equal(wrongCard.rows[5].choices.some(card => card.id === "base5-4" && card.name === "Dark Charizard"), true);
+assert.equal(wrongCard.rows[6].choices.some(card => card.name === "Brock's Geodude"), true);
+assert.equal(wrongCard.rows[7].choices.some(card => card.id === "swsh3-20"), true);
+const wrongPlan = Import.plan(wrongCard, { destination: "owned", ownedIds: [], wishIds: [], picks: {} });
+assert.deepEqual(wrongPlan.add, []);
+assert.equal(wrongPlan.unresolved, wrongCard.rows.length);
+const wrongStore = memory({ "bh.filters.v3": "{}" });
+const wrongCommit = Import.commit(wrongStore, wrongPlan);
+assert.equal(wrongCommit.added.length, 0);
+assert.equal(wrongStore.getItem(Import.KEYS.owned), null);
+assert.equal(wrongStore.getItem("bh.filters.v3"), "{}");
+assert.equal(wrongPlan.add.some(card => card.name === "Breloom" || card.id === "sv01-004"), false);
+
 console.log("import ok", Import.summarize(report));

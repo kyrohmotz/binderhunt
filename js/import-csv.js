@@ -41,6 +41,10 @@
   const TRAILING_SET = ["reverse holofoil", "reverse holo", "1st edition", "first edition", "unlimited", "shadowless", "holofoil", "holo"];
   const STOP_SET = { set: 1, card: 1, cards: 1, pokemon: 1, tcg: 1, the: 1, promo: 1, collection: 1, series: 1, expansion: 1 };
   const VARIANT_PARENS = /^(?:holo|holofoil|reverse holo|reverse holofoil|normal|unlimited|1st edition|first edition|shadowless|staff|prize pack)$/i;
+  const PRINTING_DASH = new RegExp("[-–—]\\s*(?:" + TRAILING_SET.map(word => word.replace(/\s+/g, "\\s+")).join("|") + ")\\s*$", "i");
+  /* Longer mechanics first so VMAX is not read as V. ex and EX fold together. */
+  const NAME_SUFFIXES = ["vmax", "vstar", "break", "prime", "legend", "lvx", "gx", "ex", "v"];
+  const OWNER_MARK = /^(.*?)\s*['\u2019\u2018\u02BC\uFF07]s\b([\s\S]*)$/i;
 
   /* TCGplayer set codes that are not the TCGdex set id. Names still win when
      the set column resolves on its own. */
@@ -515,12 +519,72 @@
     return (" " + hay + " ").indexOf(" " + needle + " ") >= 0;
   }
 
+  /* "PikachuV" and "CharizardVMAX" are the same cards as "Pikachu V" and
+     "Charizard VMAX". A lowercase "ex" or "v" glued on stays put, so
+     Toxapex and Smoliv are not read as mechanics. */
+  function loosenMechanics(value) {
+    return String(value == null ? "" : value)
+      .replace(/([a-z])(?=(?:VMAX|VSTAR|BREAK|Prime|LEGEND|GX|EX|LV\.?X|V)(?![A-Za-z]))/g, "$1 ")
+      .replace(/([a-z])(?=(?:vmax|vstar|break|prime|legend|gx|lvx|lv\.x)(?![a-z]))/g, "$1 ");
+  }
+
+  function squashName(value) {
+    return fold(value)
+      .replace(/['\u2019\u2018\u02BC\uFF07]/g, "")
+      .replace(/lv\s*\.?\s*x\b/g, " lvx ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function peelSuffix(tokens) {
+    if (!tokens.length) return { suffix: "", tokens };
+    const last = tokens[tokens.length - 1];
+    for (let i = 0; i < NAME_SUFFIXES.length; i++) {
+      if (last === NAME_SUFFIXES[i]) return { suffix: last, tokens: tokens.slice(0, -1) };
+    }
+    return { suffix: "", tokens };
+  }
+
+  /* Identity used only to confirm a number hit. The name index still uses
+     normName, so a shorter name cannot take a different card's slot. */
+  function nameIdentity(value) {
+    let s = fold(loosenMechanics(value));
+    if (!s) return null;
+    s = s.replace(/♀/g, " f ").replace(/♂/g, " m ");
+    const comma = s.indexOf(",");
+    if (comma >= 0) s = s.slice(0, comma);
+    s = s.replace(/\(([^)]*)\)/g, (all, inner) => (VARIANT_PARENS.test(norm(inner)) ? " " : all));
+    let guard = 0;
+    while (s && guard++ < 4) {
+      const next = s.replace(PRINTING_DASH, "");
+      if (next === s) break;
+      s = next;
+    }
+    s = s.replace(/#?\s*\d+\s*\/\s*\d+\s*$/g, " ").trim();
+    if (!s) return { prefix: "", base: "", suffix: "" };
+    let prefix = "";
+    const owner = s.match(OWNER_MARK);
+    if (owner && norm(owner[1])) {
+      prefix = owner[1];
+      s = owner[2];
+    }
+    prefix = squashName(prefix);
+    let tokens = squashName(s).split(" ").filter(Boolean);
+    if ((tokens[0] === "dark" || tokens[0] === "light") && tokens.length > 1) {
+      prefix = prefix ? prefix + " " + tokens[0] : tokens[0];
+      tokens = tokens.slice(1);
+    }
+    const peeled = peelSuffix(tokens);
+    return { prefix, base: peeled.tokens.join(" "), suffix: peeled.suffix };
+  }
+
   function nameAgrees(rowName, cardName) {
-    const row = normName(rowName);
-    const card = normName(cardName);
+    if (!norm(rowName) || !norm(cardName)) return true;
+    const row = nameIdentity(rowName);
+    const card = nameIdentity(cardName);
     if (!row || !card) return true;
-    if (row === card) return true;
-    return phraseHas(row, card) || phraseHas(card, row);
+    return row.prefix === card.prefix && row.base === card.base && row.suffix === card.suffix;
   }
 
   function isLoose(query, name) {
@@ -663,6 +727,14 @@
         : "Several cards share that set and number.";
       return ambiguous(row, numberHit.cards, reason);
     }
+    if (numberHit.conflict && numberHit.cards.length) {
+      const names = [];
+      numberHit.cards.forEach(card => {
+        if (card && card.name && names.indexOf(card.name) < 0 && names.length < 3) names.push(card.name);
+      });
+      const shown = names.join(", ") || "a different card";
+      return ambiguous(row, numberHit.cards, "Number " + row.number + " is " + shown + ", not " + row.name + ".");
+    }
     const nameSets = sets.length ? sets : [];
     if (row.name && nameSets.length) {
       const cards = uniqueCards(nameSets.flatMap(id => cardsForName(index, id, row.name)));
@@ -673,14 +745,6 @@
           : "That name is on more than one card in this set.";
         return ambiguous(row, cards, reason);
       }
-    }
-    if (numberHit.conflict && numberHit.cards.length) {
-      const names = [];
-      numberHit.cards.forEach(card => {
-        if (card && card.name && names.indexOf(card.name) < 0 && names.length < 3) names.push(card.name);
-      });
-      const shown = names.join(", ") || "a different card";
-      return ambiguous(row, numberHit.cards, "Number " + row.number + " is " + shown + ", not " + row.name + ".");
     }
     if (!row.set && !row.setCode) return unmatched(row, "No set name, so this row cannot be matched.");
     if (!sets.length) return unmatched(row, "Set " + (quote(row.set) || quote(row.setCode) || "name") + " is not in the catalog.");
