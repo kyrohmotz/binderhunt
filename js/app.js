@@ -8297,14 +8297,15 @@ function releaseForFake(card){
 function fakeContext(card, variant){
   const set = (meta.sets || []).find(s => s && s.id === (card && card.setId || ""));
   const official = set && set.cardCount ? Number(set.cardCount.official) : NaN;
-  const shown = printingMoney(card, variant);
+  const printing = variant === undefined ? selectedVariant(card) : variant;
+  const shown = printingMoney(card, printing);
   const priceLabel = shown ? (money(shown.amount, shown.currency) || "") : "";
   return {
     releaseDate: releaseForFake(card),
     setName: (card && card.set) || (set && set.name) || "",
     printedTotal: Number.isFinite(official) && official > 0 ? Math.round(official) : null,
     priceLabel: priceLabel,
-    variantKey: variant && variant.key || ""
+    variantKey: printing && printing.key || ""
   };
 }
 function fakeOpenNow(){
@@ -8453,7 +8454,7 @@ function renderProfile(card){
       if (profileCard && profileCard.id === card.id) {
         const node = [...profileEl.querySelectorAll(".fact")].find(n => (n.querySelector("span") || {}).textContent === "Release");
         if (node) node.querySelector("b").textContent = card.releaseDate;
-        if (card.releaseDate && card.releaseDate !== "—") mountFakeCheck(card, undefined, fakeOpenNow());
+        if (card.releaseDate && card.releaseDate !== "—") mountFakeCheck(card, selectedVariant(card), fakeOpenNow());
       }
     }).catch(() => {});
   }
@@ -8903,7 +8904,7 @@ loadMeta().then(() => {
   paintChips();
   paintCount();
   paintContext();
-  if (profilePinned && profileCard && profileEl && !profileEl.hidden) mountFakeCheck(profileCard, undefined, fakeOpenNow());
+  if (profilePinned && profileCard && profileEl && !profileEl.hidden) mountFakeCheck(profileCard, selectedVariant(profileCard), fakeOpenNow());
 }).catch(() => {});
 const RECENT_KEY = "bh.recent.v1";
 const PWA_KEY = "bh.pwa.v1";

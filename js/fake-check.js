@@ -230,6 +230,21 @@
     return Math.round(n);
   }
 
+  /* Promo set ids end in p (basep, np, dpp, svp, swshp, mep, tk-ex-p).
+     Promos-A is the one id that does not. A promo number is not a secret
+     slot, so it is never compared with the printed set total. */
+  function isPromoSet(setId) {
+    const id = String(setId || "").trim().toLowerCase();
+    if (!id) return false;
+    if (id === "p-a") return true;
+    return id.charAt(id.length - 1) === "p";
+  }
+
+  function isPromoCard(rarity, setId) {
+    if (/^promo$/i.test(rarityLabel(rarity))) return true;
+    return isPromoSet(setId);
+  }
+
   function numberItem(number, printedTotal, rarity, setId) {
     const parsed = parseNumber(number);
     if (!parsed) return null;
@@ -246,10 +261,18 @@
     const total = positiveInt(printedTotal);
     const kind = rarityKind(rarity);
     const label = rarityLabel(rarity);
+    if (isPromoCard(rarity, setId)) {
+      return { id: "number", flag: false, text: "Number " + parsed.n + " is a promo number. The total on the card is often a different series, so don't judge it against the main set size." };
+    }
     if (total == null) {
       return { id: "number", flag: false, text: "Corner number is " + parsed.n + ". The printed set size isn't saved here, so this can't confirm a secret rare." };
     }
     if (parsed.n > total) {
+      /* Older catalogs store real secrets as the coarse string "Rare".
+         A card we already list past the printed total is that secret. */
+      if (/^rare$/i.test(label)) {
+        return { id: "number", flag: false, text: "Number " + parsed.n + " is past the printed total (" + total + "). A card in the catalog with that number is a known secret, and older sets often list the rarity as Rare." };
+      }
       if (kind === "main") {
         return { id: "number", flag: true, text: "Number " + parsed.n + " is past the printed total (" + total + "). That spot is usually a secret rare. The saved rarity says " + label + ", so check both." };
       }

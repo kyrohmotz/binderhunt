@@ -109,6 +109,37 @@ assert.equal(flagged.flag, true);
 assert.match(flagged.text, /usually a secret rare/);
 assert.match(flagged.text, /Common/);
 
+const coarseSecrets = [
+  ["neo4-107", "107", "neo4", 105],
+  ["ecard2-148", "148", "ecard2", 147],
+  ["base5-83", "83", "base5", 82],
+  ["ex12-93", "93", "ex12", 92]
+];
+for (const [id, number, setId, total] of coarseSecrets) {
+  const row = item(Fake.checklist({ id, number, rarity: "Rare", setId }, { printedTotal: total }).items, "number");
+  assert.equal(row.flag, false, id);
+  assert.match(row.text, /known secret/, id);
+  assert.match(row.text, /Rare/, id);
+  assert.doesNotMatch(row.text, /so check both/, id);
+  const directRow = Fake.numberItem(number, total, "Rare", setId);
+  assert.equal(directRow.flag, false, id);
+}
+
+const promo = item(Fake.checklist({ id: "svp-500", number: "500", rarity: "Promo", setId: "svp" }, { printedTotal: 225 }).items, "number");
+assert.equal(promo.flag, false);
+assert.match(promo.text, /promo number/);
+assert.doesNotMatch(promo.text, /past the printed total|inside the printed total/);
+const promoSet = item(Fake.checklist({ id: "basep-40", number: "40", rarity: "Common", setId: "basep" }, { printedTotal: 53 }).items, "number");
+assert.equal(promoSet.flag, false);
+assert.match(promoSet.text, /promo number/);
+assert.doesNotMatch(promoSet.text, /past the printed total|inside the printed total/);
+const promoKit = Fake.numberItem("12", 12, "Common", "tk-ex-p");
+assert.equal(promoKit.flag, false);
+assert.match(promoKit.text, /promo number/);
+const promosA = Fake.numberItem("8", 100, "Promo", "P-A");
+assert.equal(promosA.flag, false);
+assert.doesNotMatch(promosA.text, /past the printed total/);
+
 const secretInside = item(Fake.checklist({ number: "4", rarity: "Hyper rare", setId: "base1" }, { printedTotal: 102 }).items, "number");
 assert.equal(secretInside.flag, true);
 
@@ -162,6 +193,18 @@ assert.match(texture.text, /texture/i);
 
 const flat = item(Fake.checklist({ setId: "sv03.5", name: "Caterpie", rarity: "Common", holo: false }, { releaseDate: "2023-09-22" }).items, "holo");
 assert.match(flat.text, /usually flat/);
+
+const eggs = item(Fake.checklist(
+  { id: "sv08-001", setId: "sv08", name: "Exeggcute", number: "001", rarity: "Common", holo: false },
+  { releaseDate: "2024-11-08", variantKey: "reverse-holofoil", printedTotal: 191, priceLabel: "$0.26" }
+).items, "holo");
+assert.match(eggs.text, /reverse holo/i);
+assert.doesNotMatch(eggs.text, /usually flat/);
+
+assert.doesNotMatch(app, /mountFakeCheck\([^)]*\bundefined\b/);
+assert.match(app, /mountFakeCheck\(card, selectedVariant\(card\), fakeOpenNow\(\)\)/);
+assert.match(app, /mountFakeCheck\(profileCard, selectedVariant\(profileCard\), fakeOpenNow\(\)\)/);
+assert.match(app, /variant === undefined \? selectedVariant\(card\) : variant/);
 
 const ids = priced.items.map(row => row.id);
 assert.equal(new Set(ids).size, ids.length);
