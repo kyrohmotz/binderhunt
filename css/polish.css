@@ -268,6 +268,28 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
   #setsScroll .setstats .go{font-size:14px;padding:0 12px}
 }
 
+#setsScroll .setvalue{flex:none;display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%}
+#setsScroll .setvalue-line{margin:0;font-family:Nunito,sans-serif;font-weight:800;font-size:14px;line-height:1.3;color:var(--ink);overflow-wrap:anywhere}
+#setsScroll .setvalue-note{margin:0;overflow-wrap:anywhere}
+#setsScroll .chase{display:flex;gap:6px;margin:0;padding:0 0 2px;list-style:none;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}
+#setsScroll .chase li{flex:0 0 auto;min-width:0}
+#setsScroll .chase button{display:flex;align-items:center;gap:6px;min-height:44px;max-width:none;padding:6px 10px;background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:2px 2px 0 var(--ink);font-family:var(--display);text-align:left;color:var(--ink)}
+#setsScroll .chase button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#setsScroll .chase-price{font-family:Nunito,sans-serif;font-weight:800;font-size:14px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+#setsScroll .chase-name{font-size:14px;line-height:1.2;max-width:none;white-space:nowrap}
+#setsScroll.fitting:has(.setvalue){overflow-x:hidden;overflow-y:auto}
+#setsScroll.fitting:has(.setvalue) .setpage{flex:none;min-height:min-content;width:100%;max-width:100%}
+#setsScroll.fitting:has(.setvalue) .setflip,
+#setsScroll.fitting:has(.setvalue) .setflip .spread{flex:none;height:auto;min-height:0;width:100%}
+#setsScroll.fitting:has(.setvalue) .setflip .paper{flex:none;height:auto;width:100%;max-width:100%;container-type:normal;overflow:visible}
+#setsScroll.fitting:has(.setvalue) .setflip .pockets{width:min(100%,520px);height:auto;max-height:none;margin-inline:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;aspect-ratio:auto}
+#setsScroll.fitting:has(.setvalue) .setflip .pocket{aspect-ratio:63/88;height:auto;min-height:0}
+#setsScroll .setsort{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;max-width:100%}
+#setsScroll .setsort .chip{max-width:none}
+#setsScroll .setsort .chip[aria-checked="true"]{background:var(--sky);color:var(--ink)}
+#setsScroll .setflip .pocket .pocket-price{position:absolute;top:4px;left:4px;right:4px;z-index:2;width:auto;max-width:none;padding:1px 4px;border-radius:999px;border:1.5px solid var(--ink);background:var(--butter);color:var(--ink);font-family:Nunito,sans-serif;font-weight:800;font-size:11px;line-height:1.25;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden}
+#setsScroll .setflip .pocket .pocket-price.missing{background:var(--paper,#F8F7EF);font-weight:700}
+
 /* ---------- daily drop ---------- */
 
 /* Sniglet's zero reads as a dot; numbers use Nunito. */
