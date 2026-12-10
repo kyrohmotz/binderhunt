@@ -41,6 +41,12 @@
     </ul>`;
   }
 
+  function visitHtml(report, sideName) {
+    const line = window.BinderValue.visitLine(report, sideName);
+    if (!line) return "";
+    return `<p class="fine">${esc(line)}</p>`;
+  }
+
   function rowButton(item) {
     const V = window.BinderValue;
     const stub = V.cardStub(item);
@@ -75,7 +81,7 @@
     if (!owned.ids.length) {
       ownedCard = `<section class="value-card value-empty"><h3 class="value-h">Nothing in your hands yet</h3><p>Swipe through Hunt, then tap Got it! on a card you own. The total lands here.</p><button class="go" type="button" id="valueHunt">Start swiping</button></section>`;
     } else {
-      ownedCard = `<section class="value-card value-owned" aria-labelledby="valueOwnedLabel"><p class="eyebrow" id="valueOwnedLabel">Owned</p>${priceHtml(owned)}<p class="fine">${esc(V.coverageLine(owned, "owned"))}</p>${owned.total ? moveHtml(owned) : ""}<p class="fine">${esc(V.visitLine(report, "owned"))}</p></section>`;
+      ownedCard = `<section class="value-card value-owned" aria-labelledby="valueOwnedLabel"><p class="eyebrow" id="valueOwnedLabel">Owned</p>${priceHtml(owned)}<p class="fine">${esc(V.coverageLine(owned, "owned"))}</p>${owned.total ? moveHtml(owned) : ""}${visitHtml(report, "owned")}</section>`;
     }
     let wishCard = "";
     if (!owned.ids.length && !wish.ids.length) {
@@ -83,7 +89,7 @@
     } else if (!wish.ids.length) {
       wishCard = `<section class="value-card value-wish" aria-labelledby="valueWishLabel"><p class="eyebrow" id="valueWishLabel">Wishlist</p><p class="fine">${esc(V.finishLine(wish))}</p></section>`;
     } else {
-      wishCard = `<section class="value-card value-wish" aria-labelledby="valueWishLabel"><p class="eyebrow" id="valueWishLabel">Wishlist</p>${priceHtml(wish)}<p class="fine">${esc(V.finishLine(wish))}</p><p class="fine">${esc(V.coverageLine(wish, "wishlist"))}</p>${wish.total ? moveHtml(wish) : ""}<p class="fine">${esc(V.visitLine(report, "wish"))}</p></section>`;
+      wishCard = `<section class="value-card value-wish" aria-labelledby="valueWishLabel"><p class="eyebrow" id="valueWishLabel">Wishlist</p>${priceHtml(wish)}<p class="fine">${esc(V.finishLine(wish))}</p><p class="fine">${esc(V.coverageLine(wish, "wishlist"))}</p>${wish.total ? moveHtml(wish) : ""}${visitHtml(report, "wish")}</section>`;
     }
     const sparkNote = V.sparkCaption(owned.spark);
     const spark = owned.ids.length ? `<section class="value-card" aria-label="Owned value over time"><h3 class="value-h">Over time</h3><div class="chart-wrap">${V.sparkSvg(owned.spark) || ""}<p class="fine">${esc(sparkNote)}</p></div></section>` : "";
@@ -170,5 +176,5 @@
     render();
   }
 
-  window.BinderValueUI = { open, refresh: render };
+  window.BinderValueUI = { open, refresh: render, markup };
 })();

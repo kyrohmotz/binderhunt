@@ -378,12 +378,21 @@
     return { kind: "return", delta: dir === "flat" ? 0 : delta, dir, same: previousKey === nextKey };
   }
 
+  function noticeHome(portfolio) {
+    const owned = portfolio && portfolio.owned;
+    const wish = portfolio && portfolio.wish;
+    if (owned && owned.ids && owned.ids.length) return "owned";
+    if (wish && wish.ids && wish.ids.length) return "wish";
+    return "owned";
+  }
+
   function visitDelta(previous, portfolio) {
     if (!previous || !portfolio) return { kind: "first", at: null };
     // A snapshot from before the standard-printing rule has no marker.
-    // Comparing those dollars would show a fake jump. The next write
-    // stores the new total with the marker.
-    if (previous.rule !== RULE) return { kind: "reset", at: previous.at };
+    // Comparing those dollars would show a fake jump, so the page says
+    // so once: on the owned card, or on the wishlist card when nothing
+    // is owned. The next write stores the new total with the marker.
+    if (previous.rule !== RULE) return { kind: "reset", at: previous.at, home: noticeHome(portfolio) };
     return {
       kind: "return",
       at: previous.at,
@@ -443,7 +452,12 @@
   }
 
   function visitLine(report, sideName) {
-    if (report && report.kind === "reset") return "Prices now use the standard printing.";
+    if (report && report.kind === "reset") {
+      const home = report.home === "wish" ? "wish" : "owned";
+      const side = sideName === "wish" ? "wish" : "owned";
+      if (side !== home) return "";
+      return "Prices now use the standard printing.";
+    }
     if (!report || report.kind !== "return") return "We'll remember this total for your next visit.";
     const side = report[sideName];
     if (!side || side.kind === "unknown") return "Last visit had no priced total to compare.";
