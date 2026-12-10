@@ -1104,30 +1104,34 @@ function standardMarketVariant(list){
   const pool = standard.length ? standard : priced;
   return pool.slice().sort((a, b) => pos(a.market) - pos(b.market) || String(a.key || "").localeCompare(String(b.key || "")))[0];
 }
+function variantKeyNorm(name){
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
 function headlineVariant(card){
   const list = pricedVariants(card);
   const quote = cacheHeadline(card);
-  // A cache that only has oddball rows is that printing. The profile
-  // shows it, and marks it, even when the catalog also has a price.
-  if (quote && quote.oddball && pos(quote.price)) {
-    const match = list.find(v => v.key === quote.variant);
-    if (match) return Object.assign({}, match, { market:quote.price, oddball:true, tag:quote.tag || "" });
-    return { key:quote.variant, label:quote.label || "", market:quote.price, oddball:true, tag:quote.tag || "", productId:null };
+  // The saved headline wins over a live catalog row. A catalog holofoil
+  // must not replace a cheaper standard printing, and it must not hide an
+  // oddball row when that row is the only saved price.
+  if (quote && pos(quote.price)) {
+    const want = variantKeyNorm(quote.variant);
+    const match = list.find(v => variantKeyNorm(v.key) === want);
+    const base = match
+      ? Object.assign({}, match, { market:quote.price })
+      : { key:quote.variant, label:quote.label || "", market:quote.price, productId:null };
+    if (quote.oddball) return Object.assign({}, base, { oddball:true, tag:quote.tag || "" });
+    return base;
   }
   const standard = standardMarketVariant(list);
   if (standard) return standard;
-  if (quote && pos(quote.price)) {
-    return { key:quote.variant, label:quote.label || "", market:quote.price, oddball:!!quote.oddball, tag:quote.tag || "", productId:null };
-  }
   return list.slice().sort((a, b) => (pos(a.market) || 1e12) - (pos(b.market) || 1e12))[0] || null;
 }
 function usdOf(card){
   if (!card) return null;
   const quote = cacheHeadline(card);
-  if (quote && quote.oddball && pos(quote.price)) return pos(quote.price);
+  if (quote && pos(quote.price)) return pos(quote.price);
   const variant = standardMarketVariant(pricedVariants(card));
   if (variant && pos(variant.market)) return pos(variant.market);
-  if (quote && pos(quote.price)) return pos(quote.price);
   return pos(card.price);
 }
 function shownMoney(card){
@@ -1163,11 +1167,11 @@ function samePrinting(label, tcgKey){
   return a.raw === b.raw;
 }
 function chosenVariant(names, tcgKey){
+  const key = editionFlags(tcgKey).raw;
+  const exact = names.find(name => editionFlags(name).raw === key);
+  if (exact) return exact;
   const matches = names.filter(name => samePrinting(name, tcgKey));
   if (!matches.length) return "";
-  const key = editionFlags(tcgKey).raw;
-  const exact = matches.find(name => editionFlags(name).raw === key);
-  if (exact) return exact;
   const unlimited = matches.find(name => { const f = editionFlags(name); return f.unlimited && f.raw.includes("holo"); });
   return unlimited || matches[0];
 }
@@ -8241,8 +8245,10 @@ function coreFacts(card){
 }
 function variantToggle(card, variant){
   const variants = (card.variants || []).filter(v => pos(v.market));
-  if (variants.length < 2) return "";
-  return `<div class="vtoggle" role="group" aria-label="Printings">${variants.map(v => `<button type="button" data-variant="${esc(v.key)}" aria-pressed="${variant && variant.key === v.key ? "true" : "false"}">${esc(v.label)}</button>`).join("")}</div>`;
+  const shown = variants.slice();
+  if (variant && pos(variant.market) && !shown.some(v => v.key === variant.key)) shown.unshift(variant);
+  if (shown.length < 2) return "";
+  return `<div class="vtoggle" role="group" aria-label="Printings">${shown.map(v => `<button type="button" data-variant="${esc(v.key)}" aria-pressed="${variant && variant.key === v.key ? "true" : "false"}">${esc(v.label)}</button>`).join("")}</div>`;
 }
 function focusVariant(key){
   const again = [...profileEl.querySelectorAll("[data-variant]")].find(btn => btn.dataset.variant === key);

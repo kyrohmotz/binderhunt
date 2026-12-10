@@ -241,6 +241,42 @@ const shots = [
 ];
 
 try {
+  {
+    const probe = await browser.newPage();
+    await probe.addInitScript(boot);
+    await probe.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+    await probe.waitForFunction(() => typeof scrydex !== "undefined" && scrydex && scrydex.ready && window.BinderRawPrice && typeof usdOf === "function", null, { timeout: 120000 });
+    const catalog = await probe.evaluate(() => {
+      function check(id, variants) {
+        variantChoice.delete(id);
+        const quote = BinderRawPrice.headline(scrydex.cards[id]);
+        const card = { id, name: scrydex.cards[id].name, variants };
+        const variant = headlineVariant(card);
+        return {
+          id,
+          usd: usdOf(card),
+          key: variant && variant.key,
+          market: variant && variant.market,
+          tag: variant && variant.tag || "",
+          quote: quote.price,
+          qv: quote.variant,
+          qtag: quote.tag || ""
+        };
+      }
+      return [
+        check("base1-4", [{ key: "holofoil", label: "Holofoil", market: 991.32 }]),
+        check("ecard3-150", [{ key: "reverse-holofoil", label: "Reverse Holofoil", market: 590.48 }]),
+        check("ecard3-147", [{ key: "holofoil", label: "Holofoil", market: 239.99 }, { key: "reverse-holofoil", label: "Reverse Holofoil", market: 416.25 }])
+      ];
+    });
+    catalog.forEach(row => {
+      assert.equal(row.usd, row.quote, row.id + " usd ignores a different catalog row");
+      assert.equal(row.market, row.quote, row.id + " headline market");
+      assert.equal(row.key, row.qv, row.id + " headline printing");
+      assert.equal(row.tag, row.qtag, row.id + " tag");
+    });
+    await probe.close();
+  }
   for (const shot of shots) {
     const page = await browser.newPage({ viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: 1 });
     const errors = [];

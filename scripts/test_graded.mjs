@@ -262,9 +262,13 @@ for (const size of sizes) {
   note(logic.trend === 0, size.name + " cached history has no graded series", String(logic.trend));
   await page.evaluate(() => {
     const rec = scrydex.cards["base1-4"];
+    const card = cardCache.get("base1-4") || profileCard || { id: "base1-4" };
+    const selected = selectedVariant(card);
+    const names = [...new Set((rec.history || []).map(row => row && row.v).filter(Boolean))];
+    const name = (selected && chosenVariant(names, selected.key)) || (selected && selected.key) || "unlimitedHolofoil";
     rec.history.push(
-      { d: "2026/10/01", v: "unlimitedHolofoil", m: 30000, company: "PSA", grade: "10" },
-      { d: "2026/11/01", v: "unlimitedHolofoil", m: 37000, company: "PSA", grade: "10" }
+      { d: "2026/10/01", v: name, m: 30000, company: "PSA", grade: "10" },
+      { d: "2026/11/01", v: name, m: 37000, company: "PSA", grade: "10" }
     );
     if (profileCard) renderProfile(cardCache.get("base1-4") || profileCard);
   });
