@@ -285,6 +285,73 @@ assert.equal(markedDrop.price, 100);
 const still = Watch.move({ points: dropPoints, savedPrice: markedDrop.price, savedAt: markedDrop.at });
 assert.equal(still.dir, "down");
 assert.ok(still.pct >= 3);
+
+const flatPoints = [
+  { t: Date.UTC(2026, 8, 1), value: 100 },
+  { t: Date.UTC(2026, 9, 1), value: 100, bridge: "flat" },
+  { t: Date.UTC(2026, 10, 1), value: 90, bridge: "gap" }
+];
+const flatStore = memoryStore();
+flatStore.setItem(Watch.KEY, JSON.stringify({ v: 1, cards: { "flat-1": { at: Date.UTC(2026, 8, 15), price: 100 } } }));
+const held = Watch.anchor(flatStore, "flat-1", flatPoints);
+assert.equal(held.price, 100, "a flat day on this printing keeps the saved price");
+const heldMove = Watch.move({ points: flatPoints, savedPrice: held.price, savedAt: held.at });
+assert.equal(heldMove && heldMove.dir, "down");
+
+const farPoints = [
+  { t: Date.UTC(2026, 5, 1), value: 100 },
+  { t: Date.UTC(2026, 10, 1), value: 80 }
+];
+const farStore = memoryStore();
+farStore.setItem(Watch.KEY, JSON.stringify({ v: 1, cards: { "far-1": { at: Date.UTC(2026, 8, 2), price: 100, note: "stamp" } } }));
+const far = Watch.anchor(farStore, "far-1", farPoints);
+assert.equal(far.price, 80, "a matching dollar amount on a different day is not this printing");
+assert.equal(far.rule, "std1");
+assert.equal(Watch.move({ points: farPoints, savedPrice: far.price, savedAt: far.at }), null);
+assert.equal(JSON.parse(farStore.getItem(Watch.KEY)).cards["far-1"].note, "stamp");
+
+const keepStore = memoryStore();
+keepStore.setItem(Watch.KEY, JSON.stringify({
+  v: 1,
+  note: "snapshot",
+  cards: {
+    "base1-4": { at: watchAt, price: 290.27, note: "grail", target: 200 },
+    "dp3-131": { at: watchAt, price: 28.39, rule: "std1", note: "keep" },
+    "gone-1": { at: watchAt, price: 12.5, note: "still here" },
+    partial: { price: 3, note: "no day" }
+  }
+}));
+const migrated = Watch.anchor(keepStore, "base1-4", seriesPoints("base1-4"));
+assert.equal(migrated.rule, "std1");
+assert.notEqual(migrated.price, 290.27);
+const keptRaw = JSON.parse(keepStore.getItem(Watch.KEY));
+assert.equal(keptRaw.note, "snapshot");
+assert.equal(keptRaw.cards["base1-4"].note, "grail");
+assert.equal(keptRaw.cards["base1-4"].target, 200);
+assert.equal(keptRaw.cards["dp3-131"].note, "keep");
+assert.equal(keptRaw.cards["dp3-131"].price, 28.39);
+assert.equal(keptRaw.cards["gone-1"].note, "still here");
+assert.equal(keptRaw.cards["gone-1"].price, 12.5);
+assert.equal(keptRaw.cards.partial.note, "no day", "a partial entry is not deleted");
+const keepBefore = keepStore.getItem(Watch.KEY);
+assert.equal(Watch.anchor(keepStore, "base1-4", []).price, migrated.price);
+assert.equal(keepStore.getItem(Watch.KEY), keepBefore, "a missing series does not rewrite a marked entry");
+
+const quietStore = memoryStore();
+quietStore.setItem(Watch.KEY, JSON.stringify({ v: 1, cards: { "base1-4": { at: watchAt, price: 290.27, note: "grail" }, "other-1": { at: watchAt, price: 10, target: 8 } } }));
+const quietBefore = quietStore.getItem(Watch.KEY);
+const quiet = Watch.anchor(quietStore, "base1-4", []);
+assert.equal(quiet.price, 290.27);
+assert.equal(quiet.rule, undefined);
+assert.equal(quietStore.getItem(Watch.KEY), quietBefore, "no series does not stamp or wipe");
+assert.equal(Watch.anchor(quietStore, "base1-4", []).price, 290.27);
+assert.equal(quietStore.getItem(Watch.KEY), quietBefore, "an empty series does not write on the next visit");
+assert.equal(Watch.remember(quietStore, "sv01-1", { at: Date.now(), price: 5 }), true);
+const afterRemember = JSON.parse(quietStore.getItem(Watch.KEY));
+assert.equal(afterRemember.cards["base1-4"].note, "grail");
+assert.equal(afterRemember.cards["base1-4"].price, 290.27);
+assert.equal(afterRemember.cards["other-1"].target, 8);
+assert.equal(afterRemember.cards["sv01-1"].rule, "std1");
 console.log("snapshot repair ok", vintage.owned.total);
 
 const PORT = 8893;

@@ -8,9 +8,13 @@
    With no save day, the change is the 7-day move from BinderPriceHistory.
 
    Entries written from here carry rule "std1". An older entry has no
-   marker. anchor() keeps its price when that price is already a point
-   on the current printing, and otherwise re-anchors it to that
-   printing's latest price so a variant switch is not an alert. */
+   marker. anchor() keeps its price when that price is this printing's
+   price on the save day, or the nearest point within two days. A dollar
+   amount that only shows up on some other day can belong to a different
+   printing, so the baseline becomes this printing's latest price.
+   An empty series is left untouched: the history file may still be
+   loading, or the card may have left the cache. Notes, targets, and
+   every other entry stay put. anchor() never removes a card. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -198,13 +202,31 @@
       if (!id || !rec || typeof rec !== "object" || Array.isArray(rec)) return;
       const at = finiteTime(rec.at);
       if (!at) return;
-      const row = { at };
-      const price = cents(rec.price);
-      if (price != null) row.price = price;
-      if (rec.rule === RULE) row.rule = RULE;
-      out[id] = row;
+      out[id] = rowFrom(rec, at);
     });
     return out;
+  }
+
+  function copyExtras(rec, row) {
+    Object.keys(rec || {}).forEach(key => {
+      if (key === "at" || key === "price" || key === "rule") return;
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
+      const value = rec[key];
+      if (value == null) return;
+      try {
+        const cloned = JSON.parse(JSON.stringify(value));
+        if (cloned !== undefined) row[key] = cloned;
+      } catch (e) {}
+    });
+    return row;
+  }
+
+  function rowFrom(rec, at) {
+    const row = copyExtras(rec, { at: at });
+    const price = cents(rec.price);
+    if (price != null) row.price = price;
+    if (rec.rule === RULE) row.rule = RULE;
+    return row;
   }
 
   function storedCards(cards) {
@@ -212,11 +234,7 @@
     Object.keys(cards || {}).forEach(id => {
       const rec = cards[id];
       if (!rec || !finiteTime(rec.at)) return;
-      const row = { at: finiteTime(rec.at) };
-      const price = cents(rec.price);
-      if (price != null) row.price = price;
-      if (rec.rule === RULE) row.rule = RULE;
-      out[id] = row;
+      out[id] = rowFrom(rec, finiteTime(rec.at));
     });
     return out;
   }
@@ -231,34 +249,89 @@
     }
   }
 
-  function priceSits(saved, points) {
+  const NEAR_MS = 2 * 86400000;
+
+  function closePrice(saved, value) {
     const price = cents(saved);
-    if (price == null) return false;
-    return series(points).some(point => {
-      const value = cents(point.value);
-      return value != null && Math.abs(value - price) < 0.011;
-    });
+    const other = cents(value);
+    return price != null && other != null && Math.abs(other - price) < 0.011;
   }
 
-  /* Mark an older entry. Keep a saved price that is already a point on
-     this printing. Otherwise the saved price was a different printing,
-     so the baseline becomes this printing's latest price. */
+  /* The price this series was actually at on day t. A flat bridge holds
+     the previous price. A gap has no price. */
+  function priceAt(points, t) {
+    const rows = series(points);
+    if (!rows.length || !(t > 0)) return null;
+    if (t < rows[0].t || t > rows[rows.length - 1].t) return null;
+    for (let i = 0; i < rows.length; i++) {
+      const point = rows[i];
+      if (point.t === t) return cents(point.value);
+      const next = rows[i + 1];
+      if (next && t > point.t && t < next.t) {
+        if (next.bridge === "flat") return cents(point.value);
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /* True when the saved dollars are this printing's price around the
+     save day. Matching any day in the series would also match a different
+     printing that happened to trade at the same amount months apart. */
+  function priceSits(saved, points, at) {
+    const price = cents(saved);
+    const rows = series(points);
+    if (price == null || !rows.length) return false;
+    const when = finiteTime(at);
+    if (!when) return rows.some(point => closePrice(price, point.value));
+    const onDay = priceAt(rows, when);
+    if (onDay != null) return closePrice(price, onDay);
+    const near = nearest(rows, when);
+    if (!near || Math.abs(near.t - when) > NEAR_MS) return false;
+    return closePrice(price, near.value);
+  }
+
+  /* Mark an older entry. Keep a saved price that belongs to this
+     printing. Otherwise the baseline becomes this printing's latest
+     price. No series means we cannot tell yet, so the entry is not
+     rewritten and not marked. */
   function anchor(storage, id, points) {
     const clean = cleanId(id);
-    if (!clean || !storage || typeof storage.getItem !== "function") return null;
-    const cards = read(storage);
+    if (!clean || !storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") return null;
+    let raw = null;
+    try { raw = JSON.parse(storage.getItem(KEY) || "null"); }
+    catch (e) { return null; }
+    const cards = raw && raw.cards && typeof raw.cards === "object" && !Array.isArray(raw.cards) ? raw.cards : null;
+    if (!cards || !Object.prototype.hasOwnProperty.call(cards, clean)) return null;
     const rec = cards[clean];
-    if (!rec) return null;
-    if (rec.rule === RULE) return { at: rec.at, price: rec.price, rule: RULE };
+    if (!rec || typeof rec !== "object" || Array.isArray(rec)) return null;
+    const at = finiteTime(rec.at);
+    if (!at) return null;
+    const saved = cents(rec.price);
+    if (rec.rule === RULE) return { at: at, price: saved == null ? undefined : saved, rule: RULE };
     const rows = series(points);
-    const latest = rows.length ? cents(rows[rows.length - 1].value) : null;
-    let price = cents(rec.price);
-    if (price == null || !priceSits(price, rows)) price = latest;
-    const next = { at: rec.at, rule: RULE };
+    if (!rows.length) return { at: at, price: saved == null ? undefined : saved };
+    const latest = cents(rows[rows.length - 1].value);
+    let price = saved;
+    if (price == null || !priceSits(price, rows, at)) price = latest;
+    const next = copyExtras(rec, { at: at, rule: RULE });
     if (price != null) next.price = price;
     cards[clean] = next;
-    if (!write(storage, cards)) return null;
-    return { at: next.at, price: next.price, rule: RULE };
+    const payload = {};
+    Object.keys(raw).forEach(key => {
+      if (key === "v" || key === "rule" || key === "cards") return;
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
+      payload[key] = raw[key];
+    });
+    payload.v = 1;
+    payload.rule = RULE;
+    payload.cards = cards;
+    try {
+      storage.setItem(KEY, JSON.stringify(payload));
+    } catch (e) {
+      return null;
+    }
+    return { at: at, price: price == null ? undefined : price, rule: RULE };
   }
 
   function remember(storage, id, rec) {
