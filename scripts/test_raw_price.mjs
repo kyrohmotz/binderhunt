@@ -20,6 +20,8 @@ const Movers = require(resolve(root, "js/movers.js"));
 const Budget = require(resolve(root, "js/budget.js"));
 const Targets = require(resolve(root, "js/targets.js"));
 const Daily = require(resolve(root, "js/daily-core.js"));
+const Watch = require(resolve(root, "js/price-watch.js"));
+const History = require(resolve(root, "js/price-history.js"));
 const cards = JSON.parse(readFileSync(resolve(root, "data/scrydex.json"), "utf8")).cards;
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
@@ -180,6 +182,110 @@ notables.forEach(id => {
   const old = rows[0];
   console.log(id, rec.name, "was", old.variant, money(old.price), "now", quoteRow.variant, money(quoteRow.price), quoteRow.tag || "");
 });
+
+function memoryStore() {
+  const bag = {};
+  return {
+    bag,
+    getItem(key) { return Object.prototype.hasOwnProperty.call(bag, key) ? bag[key] : null; },
+    setItem(key, value) { bag[key] = String(value); }
+  };
+}
+
+const vintageOld = {
+  "base1-4": 290.27,
+  "base5-8": 39.27,
+  "ecard3-150": 180,
+  "gym1-9": 20.32,
+  "pop7-2": 4.69
+};
+assert.equal(Math.round(Object.values(vintageOld).reduce((sum, price) => sum + price, 0) * 100) / 100, 534.55);
+const vintageIds = Object.keys(vintageOld);
+const vintage = Value.build({ cards, ownedIds: vintageIds, wishIds: [] });
+assert.notEqual(vintage.owned.total, 534.55);
+const valueStore = memoryStore();
+valueStore.setItem(Value.KEY, JSON.stringify({
+  v: 1,
+  at: Date.now() - 86400000,
+  ownedTotal: 534.55,
+  wishTotal: null,
+  ownedKey: vintage.owned.key,
+  wishKey: ""
+}));
+const oldVisit = Value.visitDelta(Value.readSnapshot(valueStore), vintage);
+const oldLine = Value.visitLine(oldVisit, "owned");
+assert.equal(oldVisit.kind, "reset");
+assert.match(oldLine, /Prices now use the standard printing/);
+assert.doesNotMatch(oldLine, /Up \$|Down \$|since your last visit/);
+assert.equal(Value.writeSnapshot(valueStore, vintage, Date.now()), true);
+const markedValue = JSON.parse(valueStore.getItem(Value.KEY));
+assert.equal(markedValue.rule, "std1");
+assert.equal(markedValue.ownedTotal, vintage.owned.total);
+assert.match(Value.visitLine(Value.visitDelta(Value.readSnapshot(valueStore), vintage), "owned"), /Unchanged since your last visit/);
+const bumped = Value.visitDelta({
+  v: 1,
+  rule: "std1",
+  at: 10,
+  ownedTotal: Math.round((vintage.owned.total - 10) * 100) / 100,
+  wishTotal: null,
+  ownedKey: vintage.owned.key,
+  wishKey: ""
+}, vintage);
+assert.match(Value.visitLine(bumped, "owned"), /Up \$10\.00 since your last visit/);
+
+const historyFile = JSON.parse(readFileSync(resolve(root, "data/price-history.json"), "utf8")).cards;
+function seriesPoints(id) {
+  const quote = Raw.headline(cards[id]);
+  const packed = historyFile[id] && historyFile[id][quote.variant];
+  assert.ok(Array.isArray(packed), id + " " + quote.variant);
+  const points = History.unpack(packed);
+  assert.ok(points.length >= 2, id);
+  return points;
+}
+const watchStore = memoryStore();
+const savedWatches = { "base1-4": 290.27, "dp3-131": 28.39, "ex10-105": 137.32 };
+const watchAt = Date.UTC(2026, 8, 1);
+watchStore.setItem(Watch.KEY, JSON.stringify({
+  v: 1,
+  cards: Object.fromEntries(Object.entries(savedWatches).map(([id, price]) => [id, { at: watchAt, price }]))
+}));
+Object.entries(savedWatches).forEach(([id, oldPrice]) => {
+  const points = seriesPoints(id);
+  const fake = Watch.move({ points, savedPrice: oldPrice, savedAt: watchAt });
+  assert.ok(fake && fake.pct >= 3, id + " old price would have looked like a move");
+  const anchored = Watch.anchor(watchStore, id, points);
+  const latest = points[points.length - 1].value;
+  assert.equal(anchored.rule, "std1");
+  assert.equal(anchored.price, Math.round(latest * 100) / 100);
+  assert.notEqual(anchored.price, oldPrice);
+  const after = Watch.move({ points, savedPrice: anchored.price, savedAt: anchored.at });
+  assert.equal(after, null, id + " re-anchored watch stays quiet");
+  const again = Watch.anchor(watchStore, id, points);
+  assert.equal(again.price, anchored.price);
+});
+const storedWatches = JSON.parse(watchStore.getItem(Watch.KEY));
+assert.equal(storedWatches.rule, "std1");
+Object.keys(savedWatches).forEach(id => assert.equal(storedWatches.cards[id].rule, "std1"));
+
+const dropPoints = [
+  { t: Date.UTC(2026, 8, 1), value: 100 },
+  { t: Date.UTC(2026, 9, 15), value: 100 },
+  { t: Date.UTC(2026, 10, 1), value: 80 }
+];
+const dropStore = memoryStore();
+dropStore.setItem(Watch.KEY, JSON.stringify({ v: 1, cards: { "drop-1": { at: Date.UTC(2026, 8, 2), price: 100 } } }));
+const kept = Watch.anchor(dropStore, "drop-1", dropPoints);
+assert.equal(kept.price, 100);
+assert.equal(kept.rule, "std1");
+const genuine = Watch.move({ points: dropPoints, savedPrice: kept.price, savedAt: kept.at });
+assert.equal(genuine.dir, "down");
+assert.ok(genuine.pct >= 3);
+const markedDrop = Watch.anchor(dropStore, "drop-1", dropPoints);
+assert.equal(markedDrop.price, 100);
+const still = Watch.move({ points: dropPoints, savedPrice: markedDrop.price, savedAt: markedDrop.at });
+assert.equal(still.dir, "down");
+assert.ok(still.pct >= 3);
+console.log("snapshot repair ok", vintage.owned.total);
 
 const PORT = 8893;
 const vendor = "/tmp/binderhunt-playwright";

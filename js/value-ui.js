@@ -155,6 +155,7 @@
     if (baseline === undefined) baseline = window.BinderValue.readSnapshot(window.localStorage);
     const report = window.BinderValue.visitDelta(baseline, data);
     window.BinderValue.writeSnapshot(window.localStorage, data, Date.now());
+    if (report.kind === "reset") baseline = window.BinderValue.readSnapshot(window.localStorage);
     rootEl.innerHTML = markup(data, report);
     bind(data);
     const spoken = summary(data);

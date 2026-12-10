@@ -5,13 +5,19 @@
 
    A card saved after this ships keeps its price in bh.pricewatch.v1.
    A card saved before that uses the history point nearest the save day.
-   With no save day, the change is the 7-day move from BinderPriceHistory. */
+   With no save day, the change is the 7-day move from BinderPriceHistory.
+
+   Entries written from here carry rule "std1". An older entry has no
+   marker. anchor() keeps its price when that price is already a point
+   on the current printing, and otherwise re-anchors it to that
+   printing's latest price so a variant switch is not an alert. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.BinderPriceWatch = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const KEY = "bh.pricewatch.v1";
+  const RULE = "std1";
   const MIN_PCT = 3;
   const MAX_PRICE = 1000000;
 
@@ -195,6 +201,21 @@
       const row = { at };
       const price = cents(rec.price);
       if (price != null) row.price = price;
+      if (rec.rule === RULE) row.rule = RULE;
+      out[id] = row;
+    });
+    return out;
+  }
+
+  function storedCards(cards) {
+    const out = {};
+    Object.keys(cards || {}).forEach(id => {
+      const rec = cards[id];
+      if (!rec || !finiteTime(rec.at)) return;
+      const row = { at: finiteTime(rec.at) };
+      const price = cents(rec.price);
+      if (price != null) row.price = price;
+      if (rec.rule === RULE) row.rule = RULE;
       out[id] = row;
     });
     return out;
@@ -203,18 +224,48 @@
   function write(storage, cards) {
     if (!storage || typeof storage.setItem !== "function") return false;
     try {
-      storage.setItem(KEY, JSON.stringify({ v: 1, cards }));
+      storage.setItem(KEY, JSON.stringify({ v: 1, rule: RULE, cards: storedCards(cards) }));
       return true;
     } catch (e) {
       return false;
     }
   }
 
+  function priceSits(saved, points) {
+    const price = cents(saved);
+    if (price == null) return false;
+    return series(points).some(point => {
+      const value = cents(point.value);
+      return value != null && Math.abs(value - price) < 0.011;
+    });
+  }
+
+  /* Mark an older entry. Keep a saved price that is already a point on
+     this printing. Otherwise the saved price was a different printing,
+     so the baseline becomes this printing's latest price. */
+  function anchor(storage, id, points) {
+    const clean = cleanId(id);
+    if (!clean || !storage || typeof storage.getItem !== "function") return null;
+    const cards = read(storage);
+    const rec = cards[clean];
+    if (!rec) return null;
+    if (rec.rule === RULE) return { at: rec.at, price: rec.price, rule: RULE };
+    const rows = series(points);
+    const latest = rows.length ? cents(rows[rows.length - 1].value) : null;
+    let price = cents(rec.price);
+    if (price == null || !priceSits(price, rows)) price = latest;
+    const next = { at: rec.at, rule: RULE };
+    if (price != null) next.price = price;
+    cards[clean] = next;
+    if (!write(storage, cards)) return null;
+    return { at: next.at, price: next.price, rule: RULE };
+  }
+
   function remember(storage, id, rec) {
     const clean = cleanId(id);
     if (!clean) return false;
     const cards = read(storage);
-    const row = { at: finiteTime(rec && rec.at) || Date.now() };
+    const row = { at: finiteTime(rec && rec.at) || Date.now(), rule: RULE };
     const price = cents(rec && rec.price);
     if (price != null) row.price = price;
     cards[clean] = row;
@@ -235,7 +286,9 @@
     if (!Object.prototype.hasOwnProperty.call(raw.cards, clean)) return true;
     delete raw.cards[clean];
     try {
-      storage.setItem(KEY, JSON.stringify({ v: 1, cards: raw.cards }));
+      const next = { v: 1, cards: raw.cards };
+      if (raw.rule === RULE) next.rule = RULE;
+      storage.setItem(KEY, JSON.stringify(next));
       return true;
     } catch (e) {
       return false;
@@ -244,6 +297,7 @@
 
   return {
     KEY,
+    RULE,
     MIN_PCT,
     cents,
     quote,
@@ -256,6 +310,7 @@
     spoken,
     badgeHtml,
     read,
+    anchor,
     remember,
     forget
   };

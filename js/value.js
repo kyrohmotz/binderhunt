@@ -354,6 +354,8 @@
     return Math.round(value * 100) / 100;
   }
 
+  const RULE = "std1";
+
   function readSnapshot(storage) {
     if (!storage || typeof storage.getItem !== "function") return null;
     let raw = null;
@@ -366,7 +368,7 @@
     const ownedKey = typeof raw.ownedKey === "string" ? raw.ownedKey : "";
     const wishKey = typeof raw.wishKey === "string" ? raw.wishKey : "";
     if (ownedKey.length > 20000 || wishKey.length > 20000) return null;
-    return { v: 1, at: raw.at, ownedTotal, wishTotal, ownedKey, wishKey };
+    return { v: 1, at: raw.at, ownedTotal, wishTotal, ownedKey, wishKey, rule: raw.rule === RULE ? RULE : "" };
   }
 
   function sideDelta(previousTotal, previousKey, nextTotal, nextKey) {
@@ -378,6 +380,10 @@
 
   function visitDelta(previous, portfolio) {
     if (!previous || !portfolio) return { kind: "first", at: null };
+    // A snapshot from before the standard-printing rule has no marker.
+    // Comparing those dollars would show a fake jump. The next write
+    // stores the new total with the marker.
+    if (previous.rule !== RULE) return { kind: "reset", at: previous.at };
     return {
       kind: "return",
       at: previous.at,
@@ -389,6 +395,7 @@
   function snapshotFrom(portfolio, at) {
     return {
       v: 1,
+      rule: RULE,
       at,
       ownedTotal: portfolio.owned.total,
       wishTotal: portfolio.wish.total,
@@ -436,6 +443,7 @@
   }
 
   function visitLine(report, sideName) {
+    if (report && report.kind === "reset") return "Prices now use the standard printing.";
     if (!report || report.kind !== "return") return "We'll remember this total for your next visit.";
     const side = report[sideName];
     if (!side || side.kind === "unknown") return "Last visit had no priced total to compare.";
@@ -548,6 +556,7 @@
 
   return {
     KEY,
+    RULE,
     positive,
     seriesFor,
     windowMove,

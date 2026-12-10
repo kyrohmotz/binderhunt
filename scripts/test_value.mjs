@@ -123,7 +123,7 @@ const storage = {
   setItem(key, value) { calls.push(key); mem.set(key, String(value)); }
 };
 assert.equal(Value.readSnapshot(storage), null, "a stored 0 is not a real total");
-mem.set("bh.value.v1", JSON.stringify({ v: 1, at: 50, ownedTotal: 150, wishTotal: null, ownedKey: "base1-2,base1-4", wishKey: "" }));
+mem.set("bh.value.v1", JSON.stringify({ v: 1, rule: "std1", at: 50, ownedTotal: 150, wishTotal: null, ownedKey: "base1-2,base1-4", wishKey: "" }));
 const previous = Value.readSnapshot(storage);
 assert.equal(previous.ownedTotal, 150);
 assert.equal(previous.wishTotal, null);
@@ -145,6 +145,7 @@ assert.match(Value.visitLine(again, "owned"), /Unchanged since your last visit/)
 
 const changed = Value.visitDelta({
   v: 1,
+  rule: "std1",
   at: 10,
   ownedTotal: 10,
   wishTotal: 10,
@@ -228,7 +229,7 @@ const boot = `(() => {
     {id:"base1-25",name:"Pikachu",set:"Base",setId:"base1",number:"25",img:"https://assets.tcgdex.net/en/base/base1/25/high.webp",thumb:"https://assets.tcgdex.net/en/base/base1/25/low.webp"}
   ]));
   localStorage.setItem("bh.daily.v1", JSON.stringify({ v:1, current:0, best:0, lastPlayed:"", prompted: bag.year + "-" + bag.month + "-" + bag.day, days:{} }));
-  localStorage.setItem("bh.value.v1", JSON.stringify({ v:1, at: Date.now() - 86400000, ownedTotal: 150, wishTotal: 10, ownedKey: "base1-2,base1-4", wishKey: "base1-25" }));
+  localStorage.setItem("bh.value.v1", JSON.stringify({ v:1, rule:"std1", at: Date.now() - 86400000, ownedTotal: 150, wishTotal: 10, ownedKey: "base1-2,base1-4", wishKey: "base1-25" }));
   window.__imgErrors = [];
   window.addEventListener("error", (event) => {
     const target = event.target;

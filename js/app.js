@@ -7245,11 +7245,15 @@ function watchRecord(id){
 }
 function watchMove(card){
   if (!card || !card.id || !window.BinderPriceWatch || !window.BinderPriceHistory) return null;
-  const rec = watchRecord(card.id);
+  const points = watchPointsFor(card);
+  let rec = null;
+  try { rec = BinderPriceWatch.anchor(localStorage, card.id, points); }
+  catch (e) { rec = null; }
+  if (!rec) rec = watchRecord(card.id);
   const savedAt = rec && rec.at ? rec.at : saveStamp(card.id);
   try {
     return BinderPriceWatch.move({
-      points: watchPointsFor(card),
+      points,
       savedPrice: rec && rec.price != null ? rec.price : null,
       savedAt,
       windowMove: BinderPriceHistory.windowMove
