@@ -4601,6 +4601,10 @@ function openCachedCard(row){
 
 let setProgressSort = "";
 let setProgressSortLoaded = false;
+let setSort = "number";
+let setSortLoaded = false;
+let marketPools = null;
+let marketPoolsPromise = null;
 let knownCardIndex = null;
 let knownCardStamp = -1;
 let paintedCardStamp = -1;
@@ -4610,6 +4614,108 @@ function ensureSetProgressSort(){
   const SP = window.BinderSetProgress;
   if (!SP) return;
   try { setProgressSort = SP.readPref(localStorage).sort; } catch (e) { setProgressSort = ""; }
+}
+function ensureSetSort(){
+  if (setSortLoaded) return;
+  setSortLoaded = true;
+  const M = window.BinderSetMarket;
+  if (!M) return;
+  try { setSort = M.readPref(localStorage).sort; } catch (e) { setSort = "number"; }
+}
+function ensureSetPools(){
+  if (marketPools || marketPoolsPromise) return;
+  marketPoolsPromise = fetch("data/pack-pools.json", { cache:"no-cache" }).then(r => r.ok ? r.json() : null).then(data => {
+    marketPools = data && typeof data === "object" ? data : { sets:{} };
+    if (tab === "sets" && setView && setView.mode !== "missing") renderSets();
+  }).catch(() => { marketPools = { sets:{} }; });
+}
+function rarityMapFor(setId){
+  const M = window.BinderSetMarket;
+  const set = marketPools && marketPools.sets && marketPools.sets[setId];
+  if (!M || !set) return null;
+  return M.raritiesFromPool(set, setId);
+}
+function setMarketModel(view){
+  const M = window.BinderSetMarket;
+  const empty = { rows:[], summary:{ priced:0, total:null, totalLabel:"", chase:[], line:"" }, ready:false };
+  if (!M || !view) return empty;
+  const cache = (scrydex && scrydex.cards) || {};
+  const ready = !!(scrydex && scrydex.ready);
+  let source = view.cards || [];
+  if (!source.length) source = M.cacheCards(view.id, cache);
+  const rows = M.decorate(source, cache, rarityMapFor(view.id));
+  return { rows, summary:M.summary(rows), ready };
+}
+function setSummaryHtml(view, market){
+  const sum = market.summary || {};
+  const ready = market.ready;
+  let line = "Reading saved prices…";
+  if (ready || sum.priced) line = sum.line || "No priced cards saved yet.";
+  const chase = (sum.chase || []).map(row => {
+    const price = row.label && row.price != null ? row.label : "";
+    const num = row.number ? "#" + row.number : "";
+    const nameText = (row.name || "Card") + (num ? " " + num : "");
+    /* The accessible name has to contain the visible text in the same order.
+       The set name goes after that, so the price and card stay one phrase. */
+    const visible = price ? price + " " + nameText : nameText;
+    const aria = view.name ? visible + ", " + view.name : visible;
+    const inner = price
+      ? `<span class="chase-price">${esc(price)}</span> <span class="chase-name">${esc(nameText)}</span>`
+      : `<span class="chase-name">${esc(nameText)}</span>`;
+    return `<li><button type="button" data-chase="${esc(row.id)}" data-chase-name="${esc(row.name || "")}" data-chase-number="${esc(row.number || "")}" aria-label="${esc(aria)}">${inner}</button></li>`;
+  }).join("");
+  const chaseBlock = chase ? `<ul class="chase" aria-label="Top chase cards">${chase}</ul>` : "";
+  const sorts = [
+    ["number", "Number"],
+    ["price-desc", "Price high to low"],
+    ["price-asc", "Price low to high"],
+    ["rarity", "Rarity"]
+  ].map(([id, label]) => {
+    const on = setSort === id;
+    return `<button class="chip${on ? " on" : ""}" id="setSort-${id}" type="button" role="radio" aria-checked="${on ? "true" : "false"}" data-set-sort="${id}">${label}</button>`;
+  }).join("");
+  return `<section class="setvalue" aria-labelledby="setValueTitle"><h3 id="setValueTitle" class="sr-only">Set market</h3><p class="setvalue-line" id="setValueLine">${esc(line)}</p><p class="fine setvalue-note">Cached raw prices. Cards without one stay out of the total.</p>${chaseBlock}</section><div class="setsort" role="radiogroup" aria-label="Sort cards">${sorts}</div>`;
+}
+function bindSetMarket(root, view){
+  if (!root) return;
+  root.querySelectorAll("[data-chase]").forEach(button => {
+    button.onclick = () => {
+      const id = button.dataset.chase;
+      const row = ((view && view.cards) || []).find(card => card && card.id === id);
+      openProfile({
+        id,
+        name: (row && row.name) || button.dataset.chaseName || "Card",
+        image: (row && row.image) || "",
+        localId: (row && (row.localId || row.number)) || button.dataset.chaseNumber || ""
+      });
+    };
+  });
+  const group = root.querySelector(".setsort");
+  if (!group) return;
+  const buttons = [...group.querySelectorAll("[data-set-sort]")];
+  const apply = button => {
+    const M = window.BinderSetMarket;
+    const next = M ? M.normalizeSort(button.dataset.setSort) : "number";
+    if (next === setSort) { button.focus(); return; }
+    setSort = next;
+    flipPage = 0;
+    if (M) { try { M.writePref(localStorage, next); } catch (e) {} }
+    announce("Sorted by " + (button.textContent || "number") + ".");
+    renderSets();
+    const again = document.getElementById(button.id);
+    if (again) again.focus();
+  };
+  buttons.forEach(button => { button.onclick = () => apply(button); });
+  group.onkeydown = event => {
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0) return;
+    let next = -1;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % buttons.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + buttons.length) % buttons.length;
+    else return;
+    event.preventDefault();
+    apply(buttons[next]);
+  };
 }
 function knownCardIndexNow(){
   const SP = window.BinderSetProgress;
@@ -4814,6 +4920,8 @@ function savedIds(){
 }
 function renderSetPage(root){
   const s = setView;
+  ensureSetSort();
+  if (s.mode !== "missing") ensureSetPools();
   const focusId = document.activeElement && document.activeElement.id;
   const knownSet = meta.sets.find(x => x.id === s.id);
   const total = setTotal(knownSet) || s.cards.length || 0;
@@ -4827,6 +4935,8 @@ function renderSetPage(root){
   const knownProg = setProgressFor(knownSet || { id:s.id, name:s.name });
   const knownBar = progressBarMarkup(knownSet || { id:s.id, name:s.name }, knownProg, false);
   const pagesOn = s.mode !== "missing";
+  const market = pagesOn ? setMarketModel(s) : null;
+  const marketHtml = market ? setSummaryHtml(s, market) : "";
   root.innerHTML = `<div class="setpage"><div class="sethead"><button class="chip" id="backSets" type="button" aria-label="All sets">←</button>
     ${logo}<div class="setname"><h2>${esc(s.name)}</h2><p class="fine">${esc([s.release, eraOf(s.id), total ? total + " cards" : ""].filter(Boolean).join(" · "))}</p></div></div>
     <div class="setstats">
@@ -4837,8 +4947,10 @@ function renderSetPage(root){
         <button class="chip go" id="swipeSet" type="button">Swipe this set</button>
       </div>
     </div>
+    ${marketHtml}
     <div class="setflip" id="setBody"></div></div>`;
   bindSetArt(root);
+  bindSetMarket(root, s);
   document.getElementById("backSets").onclick = () => { setView = null; renderSets(); paintContext(); };
   document.getElementById("showPages").onclick = () => {
     if (s.mode !== "missing") return;
@@ -4878,9 +4990,11 @@ function renderSetPage(root){
     paintContext();
     return;
   }
-  const pages = Math.max(1, Math.ceil(s.cards.length / 9));
+  const M = window.BinderSetMarket;
+  const ordered = M && market ? M.sortCards(market.rows, setSort) : s.cards.slice();
+  const pages = Math.max(1, Math.ceil(ordered.length / 9));
   if (flipPage >= pages) flipPage = 0;
-  const slice = s.cards.slice(flipPage * 9, flipPage * 9 + 9);
+  const slice = ordered.slice(flipPage * 9, flipPage * 9 + 9);
   body.innerHTML = `<div class="spread"><div class="paper" id="setPaper"><h3>Page ${flipPage + 1}</h3><div class="pockets" id="setPockets"></div></div>
     <div class="pager"><button class="chip" id="setPrev" type="button" aria-label="Previous page">←</button><span class="pagefoot">${flipPage + 1} / ${pages}</span><button class="chip" id="setNext" type="button" aria-label="Next page">→</button></div></div>`;
   const host = document.getElementById("setPockets");
@@ -4889,7 +5003,10 @@ function renderSetPage(root){
     const ownedCard = ownedIds.has(c.id);
     pocket.className = "pocket" + (ownedCard ? " owned" : "");
     const on = wish.some(w => w.id === c.id);
-    pocket.innerHTML = `<button type="button" class="open" aria-label="${esc(c.name)} – ${esc(s.name)} #${esc(c.localId || "")}${ownedCard ? ", owned" : ", wanted"}"><img alt="" draggable="false" decoding="async" loading="lazy"></button><b class="sr-only">${esc(c.name)}</b><button class="iconish heart${on ? " on" : ""}" type="button" aria-pressed="${on ? "true" : "false"}" aria-label="${on ? esc(c.name) + " is on your wishlist" : "Add " + esc(c.name) + " to wishlist"}">${on ? "♥" : "♡"}</button>${ownedCard ? `<span class="owned-mark" aria-hidden="true"></span>` : ""}`;
+    const number = c.localId || "";
+    const priceHtml = c.label ? `<span class="pocket-price${c.price != null ? "" : " missing"}">${esc(c.label)}</span>` : "";
+    const openLabel = [c.name, s.name, number ? "#" + number : "", c.label || "", ownedCard ? "owned" : "wanted"].filter(Boolean).join(", ");
+    pocket.innerHTML = `<button type="button" class="open" aria-label="${esc(openLabel)}"><img alt="" draggable="false" decoding="async" loading="lazy">${priceHtml}</button><b class="sr-only">${esc(c.name)}</b><button class="iconish heart${on ? " on" : ""}" type="button" aria-pressed="${on ? "true" : "false"}" aria-label="${on ? esc(c.name) + " is on your wishlist" : "Add " + esc(c.name) + " to wishlist"}">${on ? "♥" : "♡"}</button>${ownedCard ? `<span class="owned-mark" aria-hidden="true"></span>` : ""}`;
     const img = pocket.querySelector("img");
     img.alt = c.name + " – " + s.name + " #" + (c.localId || "");
     img.draggable = false;
