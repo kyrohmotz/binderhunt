@@ -18,7 +18,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 
 assert.equal(Fake.KEY, "bh.fakecheck.v1");
-assert.match(sw, /const VERSION = "bh-31"/);
+assert.match(sw, /const VERSION = "bh-33"/);
 assert.match(sw, /"js\/fake-check\.js"/);
 assert.ok(html.indexOf('"js/fake-check.js"') !== -1 && html.indexOf('"js/fake-check.js"') < html.indexOf('"js/app.js"'), "fake-check.js loads before app.js");
 assert.match(app, /id="fakeSlot"/);
