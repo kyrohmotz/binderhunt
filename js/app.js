@@ -4654,8 +4654,15 @@ function setSummaryHtml(view, market){
   const chase = (sum.chase || []).map(row => {
     const price = row.label && row.price != null ? row.label : "";
     const num = row.number ? "#" + row.number : "";
-    const aria = [price, row.name || "Card", view.name, num].filter(Boolean).join(", ");
-    return `<li><button type="button" data-chase="${esc(row.id)}" data-chase-name="${esc(row.name || "")}" data-chase-number="${esc(row.number || "")}" aria-label="${esc(aria)}"><span class="chase-price">${esc(price)}</span><span class="chase-name">${esc((row.name || "Card") + (num ? " " + num : ""))}</span></button></li>`;
+    const nameText = (row.name || "Card") + (num ? " " + num : "");
+    /* The accessible name has to contain the visible text in the same order.
+       The set name goes after that, so the price and card stay one phrase. */
+    const visible = price ? price + " " + nameText : nameText;
+    const aria = view.name ? visible + ", " + view.name : visible;
+    const inner = price
+      ? `<span class="chase-price">${esc(price)}</span> <span class="chase-name">${esc(nameText)}</span>`
+      : `<span class="chase-name">${esc(nameText)}</span>`;
+    return `<li><button type="button" data-chase="${esc(row.id)}" data-chase-name="${esc(row.name || "")}" data-chase-number="${esc(row.number || "")}" aria-label="${esc(aria)}">${inner}</button></li>`;
   }).join("");
   const chaseBlock = chase ? `<ul class="chase" aria-label="Top chase cards">${chase}</ul>` : "";
   const sorts = [
