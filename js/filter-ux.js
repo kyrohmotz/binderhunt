@@ -1,8 +1,9 @@
 /* Filter sheet extras for the swipe deck.
    Live match count, saved presets (bh.filterpresets.v1), and a zero-match
-   state that names the tightest filter. Reads cards already saved in this
-   browser. It does not call Scrydex and does not write bh.filters.v3
-   except by asking the hunt to apply a preset.
+   state that names the tightest filter. The count uses data already in
+   the page: the catalog set size from the sets list the hunt loads, or a
+   lower bound from cards saved in this browser. It does not call Scrydex
+   and does not write bh.filters.v3 except by asking the hunt to apply a preset.
    Loaded as a classic script (window.BinderFilterUx) and as CommonJS. */
 (function (root, factory) {
   const api = factory();
@@ -327,6 +328,44 @@
     return text + " cards match";
   }
 
+  const NONE_YET = "None in saved cards yet. The hunt will search the full catalog.";
+
+  function grouped(n) {
+    const value = Math.max(0, Math.floor(n));
+    try { return new Intl.NumberFormat("en-US").format(value); } catch (e) { return String(value); }
+  }
+
+  function lowerLabel(passes) {
+    const n = Math.floor(passes);
+    const word = n === 1 ? "match" : "matches";
+    return "At least " + grouped(n) + " " + word + " so far, more turn up as you hunt";
+  }
+
+  function blocksSetTotal(spec) {
+    return !!(spec.type || spec.artist || (spec.names && spec.names.length) || (spec.rarities && spec.rarities.length) || spec.graded || spec.gem || spec.pricePreset || spec.min != null || spec.max != null);
+  }
+
+  /* Exact when the number cannot be smaller than the hunt's deal.
+     Otherwise a lower bound, and a local zero is never phrased as "no cards".
+     A type we have not stored is not a miss: it stays out of `passes`. */
+  function presentCount(filters, info) {
+    const spec = sanitizeFilters(filters);
+    const facts = info || {};
+    if (facts.pending) return { counting: true, exact: false, text: "" };
+    if (spec.gem && typeof facts.gemCount === "number" && Number.isFinite(facts.gemCount)) {
+      return { counting: false, exact: true, text: matchLabel(facts.gemCount) };
+    }
+    if (spec.set && !blocksSetTotal(spec)) {
+      if (facts.eraOk === false || facts.exactEmpty) return { counting: false, exact: true, text: matchLabel(0) };
+      const size = typeof facts.setSize === "number" && Number.isFinite(facts.setSize) && facts.setSize > 0 ? Math.floor(facts.setSize) : 0;
+      if (size > 0) return { counting: false, exact: true, text: matchLabel(Math.max(size, Math.floor(facts.passes || 0))) };
+    }
+    if (facts.failed) return { counting: false, exact: false, text: "The saved list didn't load." };
+    const passes = typeof facts.passes === "number" && Number.isFinite(facts.passes) && facts.passes > 0 ? Math.floor(facts.passes) : 0;
+    if (!passes) return { counting: false, exact: false, text: NONE_YET };
+    return { counting: false, exact: false, text: lowerLabel(passes) };
+  }
+
   function mostRestrictive(cards, filters, facts, ctx) {
     const spec = sanitizeFilters(filters);
     const base = countCards(cards, spec, ctx).passes;
@@ -519,6 +558,71 @@
     }));
   }
 
+  function eraAllows(setId, era) {
+    if (!era) return true;
+    if (typeof eraMatches === "function") return !!eraMatches(setId, era);
+    return defaultEraMatches(setId, era);
+  }
+
+  function catalogSetSize(setId) {
+    if (!setId || typeof meta === "undefined" || !meta || !Array.isArray(meta.sets)) return 0;
+    const set = meta.sets.find(item => item && item.id === setId);
+    if (!set) return 0;
+    if (typeof setTotal === "function") {
+      const n = setTotal(set);
+      return typeof n === "number" && n > 0 ? n : 0;
+    }
+    const count = set.cardCount;
+    if (!count || typeof count !== "object") return 0;
+    const total = Number(count.total);
+    const official = Number(count.official);
+    if (Number.isFinite(total) && total > 0) return Math.round(total);
+    if (Number.isFinite(official) && official > 0) return Math.round(official);
+    return 0;
+  }
+
+  /* Cards pullSet would queue, once that set list is already in memory.
+     Null means the hunt has not cached the list. Reading it adds no request. */
+  function walkedSetCount(setId) {
+    if (!setId || typeof setLists === "undefined" || !setLists || typeof setLists.has !== "function" || !setLists.has(setId)) return null;
+    const bag = setLists.get(setId) || {};
+    const cards = Array.isArray(bag.cards) ? bag.cards : [];
+    let n = 0;
+    cards.forEach(card => {
+      if (!card || !card.id || !card.image) return;
+      const setKey = String(card.id).split("-")[0];
+      if (typeof isPocketId === "function" && isPocketId(setKey)) return;
+      if (typeof isDigital === "function" && isDigital(card)) return;
+      n += 1;
+    });
+    return n;
+  }
+
+  function setImageless(setId) {
+    return !!(setId && typeof imageless !== "undefined" && imageless && typeof imageless.has === "function" && imageless.has(setId));
+  }
+
+  function honestSetFacts(spec) {
+    if (!spec.set || spec.gem || blocksSetTotal(spec) || setImageless(spec.set)) return null;
+    if (!eraAllows(spec.set, spec.era)) return { eraOk: false, setSize: 0, passes: 0 };
+    const walked = walkedSetCount(spec.set);
+    const size = Math.max(catalogSetSize(spec.set), walked == null ? 0 : walked);
+    if (size > 0) return { eraOk: true, setSize: size, passes: 0 };
+    if (walked === 0) return { eraOk: true, setSize: 0, exactEmpty: true, passes: 0 };
+    if (typeof meta === "undefined" || !meta || !meta.ready) return { pending: true };
+    return null;
+  }
+
+  function gemDealCount() {
+    if (typeof gemsForHunt !== "function") return null;
+    try {
+      const list = gemsForHunt();
+      return Array.isArray(list) ? list.length : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function currentPool() {
     const spec = liveFilters();
     if (spec.gem) {
@@ -559,6 +663,28 @@
     };
   }
 
+  /* Sheet copy. Unknown types stay unchecked (closed is false) so a missing
+     local type is not treated as a miss. Gemfinder uses the hunt's own pocket. */
+  function sheetFacts() {
+    const spec = liveFilters();
+    if (spec.gem) {
+      if (typeof gemCatalog === "undefined" || !Array.isArray(gemCatalog)) return { pending: true };
+      let gemCount = gemDealCount();
+      if (gemCount == null) {
+        const cards = gemPoolCards() || [];
+        gemCount = countCards(cards, spec, contextFor(true, true)).passes;
+      }
+      return { gemCount: gemCount };
+    }
+    const honest = honestSetFacts(spec);
+    if (honest) return honest;
+    if (!censusReady) return { pending: true };
+    const pool = currentPool();
+    if (!pool.ready) return pool.failed ? { failed: true, passes: 0 } : { pending: true };
+    const open = countCards(pool.cards, spec, contextFor(false, false));
+    return { passes: open.passes, unchecked: open.unchecked, failed: !!pool.failed && open.passes === 0 };
+  }
+
   function tightNow(report) {
     const facts = currentFacts();
     if (report && report.ready && report.cards && report.cards.length) {
@@ -573,9 +699,8 @@
     return fact ? { key: fact.key, label: fact.label } : null;
   }
 
-  function confidentZero(report) {
-    return !!(report && report.ready && !report.failed && report.closed && report.passes === 0 && report.unchecked === 0 && typeof filtersActive === "function" && filtersActive());
-  }
+  let settleGen = 0;
+  let settleTimer = 0;
 
   function ensureMatchNode() {
     if (document.getElementById("filterMatch")) return;
@@ -583,43 +708,80 @@
     const sheet = document.getElementById("filterSheet");
     const card = sheet && sheet.querySelector(".sheet-card");
     if (!card) return;
-    const node = document.createElement("p");
-    node.id = "filterMatch";
-    node.className = "filter-match";
-    node.setAttribute("aria-live", "polite");
-    node.setAttribute("aria-atomic", "true");
-    node.innerHTML = `<b id="filterMatchText">Looking…</b><small id="filterMatchNote"></small>`;
-    if (live && live.parentNode === card) live.insertAdjacentElement("afterend", node);
+    const wrap = document.createElement("div");
+    wrap.className = "filter-match-wrap";
+    wrap.innerHTML = `<p id="filterMatchBusy" class="filter-match-busy" hidden>Counting…</p><p id="filterMatch" class="filter-match" aria-live="polite" aria-atomic="true" hidden><b id="filterMatchText"></b><small id="filterMatchNote"></small></p>`;
+    if (live && live.parentNode === card) live.insertAdjacentElement("afterend", wrap);
     else {
       const body = document.getElementById("filterBody");
-      if (body) card.insertBefore(node, body);
-      else card.appendChild(node);
+      if (body) card.insertBefore(wrap, body);
+      else card.appendChild(wrap);
     }
   }
 
-  function paintCount(report) {
+  function showCounting() {
     ensureMatchNode();
+    const busy = document.getElementById("filterMatchBusy");
+    const live = document.getElementById("filterMatch");
+    if (busy) busy.hidden = false;
+    if (live) live.hidden = true;
+  }
+
+  function commitCount() {
+    ensureMatchNode();
+    const copy = presentCount(liveFilters(), sheetFacts());
+    const live = document.getElementById("filterMatch");
     const text = document.getElementById("filterMatchText");
     const note = document.getElementById("filterMatchNote");
-    if (!text) return;
-    if (!report || !report.ready) {
-      text.textContent = report && report.failed ? "The saved list didn't load." : "Looking…";
-      if (note) note.textContent = "";
+    const busy = document.getElementById("filterMatchBusy");
+    if (!live || !text) return;
+    if (copy.counting) {
+      showCounting();
       return;
     }
-    text.textContent = matchLabel(report.passes);
-    if (!note) return;
-    if (report.closed) note.textContent = "";
-    else note.textContent = "From cards saved here. The hunt can still turn up more.";
+    const noteText = "";
+    const visible = !live.hidden && (!busy || busy.hidden);
+    if (visible && text.textContent === copy.text && (!note || note.textContent === noteText)) return;
+    if (note) note.textContent = noteText;
+    if (busy) busy.hidden = true;
+    live.hidden = false;
+    if (live.getAttribute("aria-live") !== "polite") live.setAttribute("aria-live", "polite");
+    if (text.textContent !== copy.text) text.textContent = copy.text;
+  }
+
+  function finishSettled(gen, tries) {
+    if (gen !== settleGen) return;
+    const spec = liveFilters();
+    if (!spec.gem || tries <= 0) {
+      commitCount();
+      return;
+    }
+    const seen = gemDealCount();
+    settleTimer = setTimeout(() => {
+      if (gen !== settleGen) return;
+      if (gemDealCount() !== seen) finishSettled(gen, tries - 1);
+      else commitCount();
+    }, 80);
   }
 
   function refreshCount() {
-    const sheet = document.getElementById("filterSheet");
-    if (sheet && !sheet.hidden && !censusReady && !(liveFilters().gem)) ensureCensus();
-    if (liveFilters().gem && (typeof gemCatalog === "undefined" || !gemCatalog) && typeof loadGemCatalog === "function") {
-      loadGemCatalog().then(() => { paintCount(reportNow()); }).catch(() => {});
-    }
-    paintCount(reportNow());
+    const gen = ++settleGen;
+    clearTimeout(settleTimer);
+    const spec = liveFilters();
+    const pending = [];
+    const honest = honestSetFacts(spec);
+    const gemWait = !!(spec.gem && (typeof gemCatalog === "undefined" || !Array.isArray(gemCatalog)) && typeof loadGemCatalog === "function");
+    const setWait = !!(honest && honest.pending);
+    const haveExact = !!(honest && !honest.pending);
+    const censusWait = !spec.gem && !haveExact && !setWait && !censusReady;
+    if (gemWait || setWait || censusWait) showCounting();
+    if (gemWait) pending.push(loadGemCatalog().catch(() => {}));
+    if (setWait && typeof metaPromise !== "undefined" && metaPromise) pending.push(Promise.resolve(metaPromise).catch(() => {}));
+    if (censusWait) pending.push(ensureCensus());
+    Promise.all(pending).then(() => {
+      if (gen !== settleGen) return;
+      settleTimer = setTimeout(() => finishSettled(gen, spec.gem ? 3 : 0), spec.gem ? 80 : 30);
+    });
   }
 
   function loosen(key, label) {
@@ -709,18 +871,9 @@ function refineZero(deck, report) {
     if (!deck) return;
     if (typeof tab !== "undefined" && tab !== "hunt") return;
     if (deck.querySelector(".card")) return;
-    const report = reportNow();
-    if (refineZero(deck, report)) return;
+    if (refineZero(deck, reportNow())) return;
     if (deck.dataset.status === "busy" || deck.dataset.status === "error" || deck.dataset.status === "paused") return;
     const blank = !deck.querySelector(".card, .skel, .empty-state");
-    const active = typeof filtersActive === "function" && filtersActive();
-    if (confidentZero(report) || (blank && active)) {
-      if (confidentZero(report) && typeof streamDone !== "undefined") streamDone = true;
-      const tight = tightNow(report);
-      paintZero(deck, emptyCopy(tight), currentFacts());
-      if (typeof paintCount === "function") paintCount();
-      return;
-    }
     if (blank) {
       const picture = typeof toad === "function" ? toad() : "";
       deck.dataset.status = "empty";
@@ -909,6 +1062,9 @@ function refineZero(deck, report) {
     judgeCard: judgeCard,
     countCards: countCards,
     matchLabel: matchLabel,
+    lowerLabel: lowerLabel,
+    presentCount: presentCount,
+    NONE_YET: NONE_YET,
     mostRestrictive: mostRestrictive,
     emptyCopy: emptyCopy,
     readPresets: readPresets,

@@ -41,6 +41,26 @@ assert.equal(dragonTight.key, "type", "a type that matches nothing is the tighte
 assert.equal(ux.matchLabel(0), "0 cards match");
 assert.equal(ux.matchLabel(1), "1 card matches");
 assert.equal(ux.matchLabel(1200), "1,200 cards match");
+const svOnly = ux.presentCount({ set: "sv03" }, { setSize: 230, passes: 8, eraOk: true });
+assert.equal(svOnly.exact, true);
+assert.equal(svOnly.text, "230 cards match");
+assert.notEqual(svOnly.text, "8 cards match");
+assert.ok(Number(svOnly.text.replace(/,/g, "").match(/\d+/)[0]) >= 230);
+const tightCombo = ux.presentCount(
+  { set: "sv03", type: "Fire", rarities: ["Rare"], pricePreset: "under10" },
+  { passes: 0, unchecked: 12, setSize: 230 }
+);
+assert.equal(tightCombo.exact, false);
+assert.equal(tightCombo.text, ux.NONE_YET);
+assert.doesNotMatch(tightCombo.text, /0 cards match|No cards match/);
+const unknownCopy = ux.presentCount({ type: "Fire" }, { passes: 0, unchecked: 1 });
+assert.equal(unknownCopy.exact, false);
+assert.equal(unknownCopy.text, ux.NONE_YET, "an unknown type is not announced as zero matches");
+assert.doesNotMatch(unknownCopy.text, /0 cards match|No cards match/);
+const typedFloor = ux.presentCount({ type: "Fire" }, { passes: 5, unchecked: 100 });
+assert.equal(typedFloor.exact, false);
+assert.equal(typedFloor.text, "At least 5 matches so far, more turn up as you hunt");
+assert.equal(ux.presentCount({ gem: true }, { gemCount: 147 }).text, "147 cards match");
 
 const openType = ux.countCards(
   [{ id: "a", name: "A", setId: "sv1", rarity: "Rare", types: null, price: 4, artist: null, graded: null }],
@@ -200,8 +220,9 @@ mkdirSync("/opt/cursor/artifacts", { recursive: true });
 await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => typeof meta !== "undefined" && meta.ready && window.BinderFilterUx && typeof openFilter === "function" && openFilter.__bhFilterUx === true);
 await page.waitForFunction(() => {
+  const node = document.getElementById("filterMatch");
   const text = (document.getElementById("filterMatchText") || {}).textContent || "";
-  return /\d/.test(text) && text.indexOf("card") !== -1;
+  return !!(node && !node.hidden && /\d/.test(text) && /match/.test(text));
 });
 
 const beforeSwipe = await page.evaluate(() => ({
@@ -267,14 +288,14 @@ const opened = await page.evaluate(() => ({
   chips: !!document.getElementById("activeChips"),
   reset: (document.getElementById("resetFilters") || {}).id || ""
 }));
-note(opened.hidden === false && /cards match|card matches/.test(opened.text), "match count is visible before the sheet closes", opened.text);
+note(opened.hidden === false && /cards match|card matches|matches so far|None in saved cards yet/.test(opened.text), "match count is visible before the sheet closes", opened.text);
 note(opened.live === "polite", "match count is an aria-live region", opened.live);
 note(opened.chips && opened.reset === "resetFilters", "chips and the Clear control are already on the deck");
 const beforeCount = opened.text;
 await page.locator("#filterBody [data-type='Fire']").click();
 await page.waitForFunction(prev => {
   const text = document.getElementById("filterMatchText").textContent || "";
-  return text !== prev && /card/.test(text) && document.getElementById("filterSheet").hidden === false;
+  return text !== prev && /match/.test(text) && document.getElementById("filterSheet").hidden === false;
 }, beforeCount);
 const fired = await page.evaluate(() => ({
   text: document.getElementById("filterMatchText").textContent,
@@ -405,7 +426,7 @@ await page.evaluate(() => {
 });
 await page.locator("#openFilters").click();
 await page.waitForSelector("#filterSheet:not([hidden]) #filterMatchText");
-await page.waitForFunction(() => /card/.test((document.getElementById("filterMatchText") || {}).textContent || ""));
+await page.waitForFunction(() => /match/.test((document.getElementById("filterMatchText") || {}).textContent || ""));
 const deskFit = await page.evaluate(() => {
   const card = document.querySelector("#filterSheet .sheet-card");
   const match = document.getElementById("filterMatch");
@@ -431,12 +452,140 @@ await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-1440.png" });
 await page.locator("#filterDone").click();
 await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-chips-1440.png" });
 
+await page.setViewportSize({ width: 390, height: 844 });
+await page.locator("#openFilters").click();
+await page.waitForSelector("#filterSheet:not([hidden]) #sheetClear");
+await page.locator("#sheetClear").click();
+await page.waitForFunction(() => filters.set === "" && filters.type === "" && !filters.gem && filters.pricePreset === "" && !filters.rarities.length);
+await page.locator("#setSearch").fill("sv03");
+await page.waitForSelector("[data-setpick='sv03']");
+await page.locator("[data-setpick='sv03']").click();
+await page.waitForFunction(() => {
+  const node = document.getElementById("filterMatch");
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return filters.set === "sv03" && node && !node.hidden && /cards match/.test(text);
+});
+const sv03 = await page.evaluate(() => {
+  const text = document.getElementById("filterMatchText").textContent || "";
+  const set = (meta.sets || []).find(item => item && item.id === "sv03");
+  const catalog = set && set.cardCount ? Number(set.cardCount.total) || Number(set.cardCount.official) || 0 : 0;
+  let walked = null;
+  if (typeof setLists !== "undefined" && setLists.has("sv03")) {
+    const bag = setLists.get("sv03") || {};
+    walked = (bag.cards || []).filter(card => card && card.id && card.image && !isDigital(card)).length;
+  }
+  const hunt = walked == null ? catalog : Math.max(catalog, walked);
+  const match = text.replace(/,/g, "").match(/(\d+)/);
+  const n = match ? Number(match[1]) : 0;
+  return { text, catalog, walked, hunt, n };
+});
+note(sv03.hunt >= 200 && sv03.n !== 8 && sv03.n >= sv03.hunt && /cards match/.test(sv03.text), "sv03 count is the hunt size, not the saved 8", JSON.stringify(sv03));
+await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-390.png" });
+
+await page.locator("#filterBody [data-type='Fire']").click();
+await page.locator("#filterBody [data-rarity='Rare']").click();
+await page.locator("#filterBody [data-preset='under10']").click();
+await page.waitForFunction(prev => {
+  const node = document.getElementById("filterMatch");
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return filters.type === "Fire" && filters.set === "sv03" && filters.pricePreset === "under10" && filters.rarities.indexOf("Rare") !== -1 && node && !node.hidden && text !== prev && text.length > 8;
+}, sv03.text);
+const combo = await page.evaluate(() => {
+  const text = (document.getElementById("filterMatchText").textContent || "");
+  const deck = document.getElementById("deck");
+  return {
+    text,
+    definitive: /\b0 cards match\b/.test(text) || /No cards match/.test(text),
+    loosen: !!document.getElementById("widenDeck"),
+    huntEnd: deck ? deck.dataset.huntEnd || "" : "",
+    streamDone: typeof streamDone !== "undefined" && streamDone === true
+  };
+});
+note(!combo.definitive && /None in saved cards yet|At least \d/.test(combo.text), "Fire + Rare + under $10 + sv03 is not a definitive zero", combo.text);
+note(!combo.loosen || (combo.streamDone && combo.huntEnd === "none"), "Loosen waits until the hunt has nothing left", JSON.stringify(combo));
+
+const unknownLive = await page.evaluate(() => {
+  const sample = [{ id: "sv03-9", name: "Hidden", setId: "sv03", rarity: "Rare", types: null, price: 1, artist: null, graded: null }];
+  const counted = BinderFilterUx.countCards(sample, BinderFilterUx.sanitizeFilters({ type: "Fire" }), { closed: false });
+  const copy = BinderFilterUx.presentCount({ type: "Fire" }, { passes: counted.passes, unchecked: counted.unchecked });
+  return { passes: counted.passes, unchecked: counted.unchecked, text: copy.text, exact: copy.exact };
+});
+note(unknownLive.passes === 0 && unknownLive.unchecked === 1 && unknownLive.exact === false && !/0 cards match|No cards match/.test(unknownLive.text), "unknown type stays out of a definitive zero", JSON.stringify(unknownLive));
+
+await page.locator("#sheetClear").click();
+await page.waitForFunction(() => !filters.gem && filters.set === "" && filters.type === "" && filters.pricePreset === "" && !filters.rarities.length);
+await page.waitForFunction(() => {
+  const node = document.getElementById("filterMatch");
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return node && !node.hidden && /match/.test(text);
+});
+await page.evaluate(() => {
+  window.__countLog = [];
+  const node = document.getElementById("filterMatchText");
+  window.__countObs = new MutationObserver(() => { window.__countLog.push(node.textContent || ""); });
+  window.__countObs.observe(node, { characterData: true, subtree: true, childList: true });
+});
+await page.locator("#gemSheetToggle").click();
+await page.waitForFunction(() => {
+  const node = document.getElementById("filterMatch");
+  const busy = document.getElementById("filterMatchBusy");
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return filters.gem && node && !node.hidden && busy && busy.hidden && /\d/.test(text) && /card/.test(text);
+});
+await sleep(500);
+const gem = await page.evaluate(() => {
+  const text = document.getElementById("filterMatchText").textContent || "";
+  const log = window.__countLog.slice();
+  if (window.__countObs) window.__countObs.disconnect();
+  const numeric = log.filter(line => /\d/.test(line));
+  const expected = typeof gemsForHunt === "function" ? gemsForHunt().length : null;
+  return {
+    text,
+    log,
+    numeric,
+    unique: [...new Set(numeric)],
+    expected,
+    label: expected == null ? "" : BinderFilterUx.matchLabel(expected),
+    live: document.getElementById("filterMatch").getAttribute("aria-live")
+  };
+});
+note(gem.live === "polite", "gem count stays an aria-live polite region", gem.live);
+note(gem.unique.length === 1 && gem.numeric.length === 1 && gem.numeric[0] === gem.text && gem.text === gem.label, "gemfinder updates once to the hunt pocket", JSON.stringify(gem));
+note(!gem.log.some(line => line === "Looking…"), "gemfinder does not announce Looking", JSON.stringify(gem.log));
+await page.locator("#gemSheetToggle").click();
+await page.waitForFunction(() => filters.gem === false);
+
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.locator("#setSearch").fill("sv03");
+await page.waitForSelector("[data-setpick='sv03']");
+await page.locator("[data-setpick='sv03']").click();
+await page.waitForFunction(() => {
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return filters.set === "sv03" && filters.gem === false && /cards match/.test(text);
+});
+const deskSv = await page.evaluate(() => {
+  const card = document.querySelector("#filterSheet .sheet-card");
+  const match = document.getElementById("filterMatch");
+  const box = el => el.getBoundingClientRect();
+  const cr = box(card);
+  const mr = box(match);
+  const doc = document.documentElement;
+  return {
+    overflow: doc.scrollWidth <= doc.clientWidth + 1,
+    cardInside: cr.left >= -1 && cr.right <= window.innerWidth + 1 && cr.top >= -1 && cr.bottom <= window.innerHeight + 1,
+    matchVisible: mr.width > 8 && mr.height > 8 && mr.top >= -1 && mr.bottom <= window.innerHeight + 1,
+    text: match.innerText
+  };
+});
+note(deskSv.overflow && deskSv.cardInside && deskSv.matchVisible, "1440x900 still shows the honest set count", JSON.stringify(deskSv));
+await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-1440.png" });
+
 const junk = await page.evaluate(() => {
   const text = document.body.innerText || "";
   const imgs = [...document.querySelectorAll("img")].filter(img => img.offsetParent && img.complete && img.naturalWidth === 0).map(img => img.currentSrc || img.src || img.alt);
   return {
     nan: /\bNaN\b/.test(text),
-    zero: /\$0(?:\.00)?\b/.test(text),
+    zero: /(?:^|\s)\$0(?:\.00)?(?:\s|$)/.test(text),
     imgs
   };
 });

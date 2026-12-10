@@ -1,8 +1,14 @@
 /* Live match count, saved filter presets, and the zero-match loosen action.
    The chip row above the deck stays where polish.css put it. */
 
-.filter-match{
+.filter-match-wrap{
   margin:0 0 6px;
+  min-width:0;
+  max-width:100%;
+}
+.filter-match,
+.filter-match-busy{
+  margin:0;
   min-width:0;
   max-width:100%;
   font-family:var(--display);
@@ -11,6 +17,8 @@
   line-height:1.25;
   color:var(--ink);
 }
+.filter-match-busy[hidden],
+.filter-match[hidden]{display:none}
 .filter-match small{
   display:block;
   margin-top:2px;
