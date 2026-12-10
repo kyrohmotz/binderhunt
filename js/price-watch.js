@@ -9,11 +9,13 @@
 
    Entries written from here carry rule "std1". An older entry has no
    marker. anchor() keeps its price when that price is this printing's
-   price on the save day, or the nearest point within two days. A dollar
-   amount that only shows up on some other day can belong to a different
-   printing, so the baseline becomes this printing's latest price.
-   An empty series is left untouched: the history file may still be
-   loading, or the card may have left the cache. Notes, targets, and
+   price at the save time, or a print from within 36 hours before the
+   save. History days are stamped at 00:00 UTC and the sync runs at
+   08:15 UTC, so the cached price can still be the previous print.
+   A dollar amount that only shows up further back can belong to a
+   different printing, so the baseline becomes this printing's latest
+   price. An empty series is left untouched: the history file may still
+   be loading, or the card may have left the cache. Notes, targets, and
    every other entry stay put. anchor() never removes a card. */
 (function (root, factory) {
   const api = factory();
@@ -249,7 +251,8 @@
     }
   }
 
-  const NEAR_MS = 2 * 86400000;
+  /* One day stamped at 00:00 UTC, plus the wait until the 08:15 UTC sync. */
+  const LAG_MS = 36 * 60 * 60 * 1000;
 
   function closePrice(saved, value) {
     const price = cents(saved);
@@ -275,20 +278,26 @@
     return null;
   }
 
-  /* True when the saved dollars are this printing's price around the
-     save day. Matching any day in the series would also match a different
-     printing that happened to trade at the same amount months apart. */
+  /* True when the saved dollars are this printing's price at the save,
+     or a print dated within 36 hours before it. The cache lags the
+     00:00 UTC stamp until the 08:15 UTC sync, so the saved price is
+     often the previous day's print. Matching any older day would also
+     match a different printing months apart. */
   function priceSits(saved, points, at) {
     const price = cents(saved);
     const rows = series(points);
     if (price == null || !rows.length) return false;
     const when = finiteTime(at);
-    if (!when) return rows.some(point => closePrice(price, point.value));
+    if (!when) return false;
     const onDay = priceAt(rows, when);
-    if (onDay != null) return closePrice(price, onDay);
-    const near = nearest(rows, when);
-    if (!near || Math.abs(near.t - when) > NEAR_MS) return false;
-    return closePrice(price, near.value);
+    if (onDay != null && closePrice(price, onDay)) return true;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const point = rows[i];
+      if (point.t > when) continue;
+      if (when - point.t > LAG_MS) break;
+      if (closePrice(price, point.value)) return true;
+    }
+    return false;
   }
 
   /* Mark an older entry. Keep a saved price that belongs to this
