@@ -86,6 +86,15 @@
     return String(key || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
   }
 
+  function rawPrice() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderRawPrice && g.BinderRawPrice.headlineBeats) return g.BinderRawPrice;
+    if (typeof require === "function") {
+      try { return require("./raw-price.js"); } catch (e) { return null; }
+    }
+    return null;
+  }
+
   function seriesFor(rec) {
     if (!rec || rec.missing || !Array.isArray(rec.history)) return null;
     const byVariant = new Map();
@@ -103,6 +112,7 @@
       list.push({ t, value: price });
     });
     let best = null;
+    const lib = rawPrice();
     byVariant.forEach((points, variant) => {
       points.sort((a, b) => a.t - b.t);
       const compact = [];
@@ -113,10 +123,12 @@
       });
       const latest = compact[compact.length - 1];
       if (!latest || !(latest.value > 0)) return;
-      const better = !best
+      const next = { variant, latest: latest.value, points: compact.length };
+      const prev = best && { variant: best.variant, latest: best.latest.value, points: best.points.length };
+      const better = lib ? lib.headlineBeats(next, prev) : (!best
         || latest.value < best.latest.value
         || (latest.value === best.latest.value && compact.length > best.points.length)
-        || (latest.value === best.latest.value && compact.length === best.points.length && variant < best.variant);
+        || (latest.value === best.latest.value && compact.length === best.points.length && variant < best.variant));
       if (better) best = { variant, points: compact, latest };
     });
     return best;

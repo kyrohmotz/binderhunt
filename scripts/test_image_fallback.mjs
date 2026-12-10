@@ -16,7 +16,7 @@ const Art = require(resolve(root, "js/art.js"));
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-31"/);
+assert.match(sw, /const VERSION = "bh-32"/);
 assert.match(sw, /bh-img-host/);
 assert.match(sw, /status >= 500/);
 assert.match(sw, /response\.status >= 500/);

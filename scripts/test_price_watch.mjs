@@ -17,7 +17,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const source = readFileSync(resolve(root, "js/price-watch.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-31"/);
+assert.match(sw, /const VERSION = "bh-32"/);
 assert.match(sw, /"js\/price-watch\.js"/);
 assert.match(sw, /"css\/price-watch\.css"/);
 assert.match(html, /css\/price-watch\.css/);
