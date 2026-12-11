@@ -14194,6 +14194,16 @@
       "source": "tcgplayer",
       "eur": 57.51,
       "at": "2026-12-09T23:06:11Z"
+    },
+    "2026-12-12": {
+      "id": "bw1-115",
+      "price": 158.11,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 57.32,
+      "at": "2026-12-11T01:07:43Z"
     }
   }
 }
