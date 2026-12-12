@@ -14207,13 +14207,23 @@
     },
     "2026-12-13": {
       "id": "xy12-107",
-      "price": 8.44,
+      "price": 8.5,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 17.14,
-      "at": "2026-12-12T01:10:57Z"
+      "at": "2026-12-12T23:42:39Z"
+    },
+    "2026-12-14": {
+      "id": "ecard3-11",
+      "price": 70.4,
+      "variant": "normal",
+      "printing": "Normal",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 566.33,
+      "at": "2026-12-12T23:42:39Z"
     }
   }
 }
