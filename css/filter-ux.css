@@ -1,0 +1,96 @@
+/* Live match count, saved filter presets, and the zero-match loosen action.
+   The chip row above the deck stays where polish.css put it. */
+
+.filter-match-wrap{
+  margin:0 0 6px;
+  min-width:0;
+  max-width:100%;
+}
+.filter-match,
+.filter-match-busy{
+  margin:0;
+  min-width:0;
+  max-width:100%;
+  font-family:var(--display);
+  font-weight:700;
+  font-size:15px;
+  line-height:1.25;
+  color:var(--ink);
+}
+.filter-match-busy[hidden],
+.filter-match[hidden]{display:none}
+.filter-match small{
+  display:block;
+  margin-top:2px;
+  font-family:Nunito,sans-serif;
+  font-weight:700;
+  font-size:12px;
+  line-height:1.3;
+  color:var(--ink-2);
+}
+.filter-match small:empty{display:none}
+
+#filter-presets{min-width:0;max-width:100%}
+#filter-presets h3{margin:0 0 6px}
+.filter-preset-save{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  gap:8px;
+  min-width:0;
+  max-width:100%;
+}
+.filter-preset-save .field{flex:1 1 160px;min-width:0;margin:0}
+#presetName{
+  width:100%;
+  min-height:44px;
+  min-width:0;
+}
+#presetSave{min-height:44px;min-width:44px;flex:0 0 auto}
+#presetNote{min-height:0;margin:6px 0}
+#presetNote:empty{display:none}
+.filter-presets{list-style:none;margin:0;padding:0;min-width:0;max-width:100%}
+.preset-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  margin:0 0 8px;
+  min-width:0;
+  max-width:100%;
+}
+.preset-name{
+  flex:1 1 120px;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-weight:800;
+}
+.preset-row .chip{min-height:44px;min-width:44px;flex:0 0 auto}
+
+#filterSheet :focus,
+#filterSheet :focus-visible,
+#activeChips .chip:focus,
+#activeChips .chip:focus-visible,
+#openFilters:focus,
+#openFilters:focus-visible,
+#resetFilters:focus,
+#resetFilters:focus-visible,
+#widenDeck:focus,
+#widenDeck:focus-visible,
+#clearDeck:focus,
+#clearDeck:focus-visible,
+#filter-presets button:focus,
+#filter-presets button:focus-visible,
+#presetName:focus,
+#presetName:focus-visible,
+#presetSave:focus,
+#presetSave:focus-visible{
+  outline:3px solid var(--ink);
+  outline-offset:3px;
+}
+#activeChips .chip:focus,
+#activeChips .chip:focus-visible{outline-offset:-4px}
+
+#deck .empty-state .chip{min-height:44px;min-width:44px}

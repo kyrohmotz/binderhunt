@@ -16,7 +16,7 @@ const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-31"/);
+assert.match(sw, /const VERSION = "bh-33"/);
 assert.match(sw, /"js\/set-progress\.js"/);
 assert.match(html, /js\/set-progress\.js/);
 assert.match(app, /BinderSetProgress/);
