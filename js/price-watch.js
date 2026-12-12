@@ -5,13 +5,25 @@
 
    A card saved after this ships keeps its price in bh.pricewatch.v1.
    A card saved before that uses the history point nearest the save day.
-   With no save day, the change is the 7-day move from BinderPriceHistory. */
+   With no save day, the change is the 7-day move from BinderPriceHistory.
+
+   Entries written from here carry rule "std1". An older entry has no
+   marker. anchor() keeps its price when that price is this printing's
+   price at the save time, or a print from within 36 hours before the
+   save. History days are stamped at 00:00 UTC and the sync runs at
+   08:15 UTC, so the cached price can still be the previous print.
+   A dollar amount that only shows up further back can belong to a
+   different printing, so the baseline becomes this printing's latest
+   price. An empty series is left untouched: the history file may still
+   be loading, or the card may have left the cache. Notes, targets, and
+   every other entry stay put. anchor() never removes a card. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.BinderPriceWatch = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const KEY = "bh.pricewatch.v1";
+  const RULE = "std1";
   const MIN_PCT = 3;
   const MAX_PRICE = 1000000;
 
@@ -192,10 +204,39 @@
       if (!id || !rec || typeof rec !== "object" || Array.isArray(rec)) return;
       const at = finiteTime(rec.at);
       if (!at) return;
-      const row = { at };
-      const price = cents(rec.price);
-      if (price != null) row.price = price;
-      out[id] = row;
+      out[id] = rowFrom(rec, at);
+    });
+    return out;
+  }
+
+  function copyExtras(rec, row) {
+    Object.keys(rec || {}).forEach(key => {
+      if (key === "at" || key === "price" || key === "rule") return;
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
+      const value = rec[key];
+      if (value == null) return;
+      try {
+        const cloned = JSON.parse(JSON.stringify(value));
+        if (cloned !== undefined) row[key] = cloned;
+      } catch (e) {}
+    });
+    return row;
+  }
+
+  function rowFrom(rec, at) {
+    const row = copyExtras(rec, { at: at });
+    const price = cents(rec.price);
+    if (price != null) row.price = price;
+    if (rec.rule === RULE) row.rule = RULE;
+    return row;
+  }
+
+  function storedCards(cards) {
+    const out = {};
+    Object.keys(cards || {}).forEach(id => {
+      const rec = cards[id];
+      if (!rec || !finiteTime(rec.at)) return;
+      out[id] = rowFrom(rec, finiteTime(rec.at));
     });
     return out;
   }
@@ -203,18 +244,110 @@
   function write(storage, cards) {
     if (!storage || typeof storage.setItem !== "function") return false;
     try {
-      storage.setItem(KEY, JSON.stringify({ v: 1, cards }));
+      storage.setItem(KEY, JSON.stringify({ v: 1, rule: RULE, cards: storedCards(cards) }));
       return true;
     } catch (e) {
       return false;
     }
   }
 
+  /* One day stamped at 00:00 UTC, plus the wait until the 08:15 UTC sync. */
+  const LAG_MS = 36 * 60 * 60 * 1000;
+
+  function closePrice(saved, value) {
+    const price = cents(saved);
+    const other = cents(value);
+    return price != null && other != null && Math.abs(other - price) < 0.011;
+  }
+
+  /* The price this series was actually at on day t. A flat bridge holds
+     the previous price. A gap has no price. */
+  function priceAt(points, t) {
+    const rows = series(points);
+    if (!rows.length || !(t > 0)) return null;
+    if (t < rows[0].t || t > rows[rows.length - 1].t) return null;
+    for (let i = 0; i < rows.length; i++) {
+      const point = rows[i];
+      if (point.t === t) return cents(point.value);
+      const next = rows[i + 1];
+      if (next && t > point.t && t < next.t) {
+        if (next.bridge === "flat") return cents(point.value);
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /* True when the saved dollars are this printing's price at the save,
+     or a print dated within 36 hours before it. The cache lags the
+     00:00 UTC stamp until the 08:15 UTC sync, so the saved price is
+     often the previous day's print. Matching any older day would also
+     match a different printing months apart. */
+  function priceSits(saved, points, at) {
+    const price = cents(saved);
+    const rows = series(points);
+    if (price == null || !rows.length) return false;
+    const when = finiteTime(at);
+    if (!when) return false;
+    const onDay = priceAt(rows, when);
+    if (onDay != null && closePrice(price, onDay)) return true;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const point = rows[i];
+      if (point.t > when) continue;
+      if (when - point.t > LAG_MS) break;
+      if (closePrice(price, point.value)) return true;
+    }
+    return false;
+  }
+
+  /* Mark an older entry. Keep a saved price that belongs to this
+     printing. Otherwise the baseline becomes this printing's latest
+     price. No series means we cannot tell yet, so the entry is not
+     rewritten and not marked. */
+  function anchor(storage, id, points) {
+    const clean = cleanId(id);
+    if (!clean || !storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") return null;
+    let raw = null;
+    try { raw = JSON.parse(storage.getItem(KEY) || "null"); }
+    catch (e) { return null; }
+    const cards = raw && raw.cards && typeof raw.cards === "object" && !Array.isArray(raw.cards) ? raw.cards : null;
+    if (!cards || !Object.prototype.hasOwnProperty.call(cards, clean)) return null;
+    const rec = cards[clean];
+    if (!rec || typeof rec !== "object" || Array.isArray(rec)) return null;
+    const at = finiteTime(rec.at);
+    if (!at) return null;
+    const saved = cents(rec.price);
+    if (rec.rule === RULE) return { at: at, price: saved == null ? undefined : saved, rule: RULE };
+    const rows = series(points);
+    if (!rows.length) return { at: at, price: saved == null ? undefined : saved };
+    const latest = cents(rows[rows.length - 1].value);
+    let price = saved;
+    if (price == null || !priceSits(price, rows, at)) price = latest;
+    const next = copyExtras(rec, { at: at, rule: RULE });
+    if (price != null) next.price = price;
+    cards[clean] = next;
+    const payload = {};
+    Object.keys(raw).forEach(key => {
+      if (key === "v" || key === "rule" || key === "cards") return;
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
+      payload[key] = raw[key];
+    });
+    payload.v = 1;
+    payload.rule = RULE;
+    payload.cards = cards;
+    try {
+      storage.setItem(KEY, JSON.stringify(payload));
+    } catch (e) {
+      return null;
+    }
+    return { at: at, price: price == null ? undefined : price, rule: RULE };
+  }
+
   function remember(storage, id, rec) {
     const clean = cleanId(id);
     if (!clean) return false;
     const cards = read(storage);
-    const row = { at: finiteTime(rec && rec.at) || Date.now() };
+    const row = { at: finiteTime(rec && rec.at) || Date.now(), rule: RULE };
     const price = cents(rec && rec.price);
     if (price != null) row.price = price;
     cards[clean] = row;
@@ -235,7 +368,9 @@
     if (!Object.prototype.hasOwnProperty.call(raw.cards, clean)) return true;
     delete raw.cards[clean];
     try {
-      storage.setItem(KEY, JSON.stringify({ v: 1, cards: raw.cards }));
+      const next = { v: 1, cards: raw.cards };
+      if (raw.rule === RULE) next.rule = RULE;
+      storage.setItem(KEY, JSON.stringify(next));
       return true;
     } catch (e) {
       return false;
@@ -244,6 +379,7 @@
 
   return {
     KEY,
+    RULE,
     MIN_PCT,
     cents,
     quote,
@@ -256,6 +392,7 @@
     spoken,
     badgeHtml,
     read,
+    anchor,
     remember,
     forget
   };

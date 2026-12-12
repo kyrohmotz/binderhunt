@@ -137,7 +137,12 @@ const report = await ev(`(() => {
   scrydex.cards["logic-stale"] = { history: [day("2026-07-01", 100), day("2026-10-01", 50)] };
   scrydex.cards["logic-bad"] = { history: [day("2026-09-01", 0), day("2026-10-01", 0), { d: "2026/09/01", v: "holofoil", m: NaN }] };
   scrydex.cards["logic-miss"] = { history: [] };
-  scrydex.cards["logic-other"] = { history: [{ d: "2026/09/01", v: "firstEditionHolofoil", m: 100 }, { d: "2026/10/01", v: "firstEditionHolofoil", m: 40 }] };
+  scrydex.cards["logic-other"] = { history: [
+    { d: "2026/09/01", v: "holofoil", m: 50 },
+    { d: "2026/10/01", v: "holofoil", m: 50 },
+    { d: "2026/09/01", v: "firstEditionHolofoil", m: 200 },
+    { d: "2026/10/01", v: "firstEditionHolofoil", m: 80 }
+  ] };
   const read = id => { const d = priceDrop(card(id)); return d ? d.shown + " @" + d.days : ""; };
   note(read("logic-drop") === "20 @30", "20% over 30 days", read("logic-drop"));
   note(read("logic-exact") === "10 @30", "exactly 10%", read("logic-exact"));

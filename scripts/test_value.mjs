@@ -13,10 +13,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const Value = require(resolve(root, "js/value.js"));
+globalThis.window = globalThis;
+require(resolve(root, "js/value-ui.js"));
+const ValueUI = globalThis.BinderValueUI;
 
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
-assert.match(sw, /const VERSION = "bh-31"/);
+assert.match(sw, /const VERSION = "bh-32"/);
 assert.match(sw, /"js\/value\.js"/);
 assert.match(sw, /"js\/value-ui\.js"/);
 assert.match(sw, /"css\/value\.css"/);
@@ -123,7 +126,7 @@ const storage = {
   setItem(key, value) { calls.push(key); mem.set(key, String(value)); }
 };
 assert.equal(Value.readSnapshot(storage), null, "a stored 0 is not a real total");
-mem.set("bh.value.v1", JSON.stringify({ v: 1, at: 50, ownedTotal: 150, wishTotal: null, ownedKey: "base1-2,base1-4", wishKey: "" }));
+mem.set("bh.value.v1", JSON.stringify({ v: 1, rule: "std1", at: 50, ownedTotal: 150, wishTotal: null, ownedKey: "base1-2,base1-4", wishKey: "" }));
 const previous = Value.readSnapshot(storage);
 assert.equal(previous.ownedTotal, 150);
 assert.equal(previous.wishTotal, null);
@@ -145,6 +148,7 @@ assert.match(Value.visitLine(again, "owned"), /Unchanged since your last visit/)
 
 const changed = Value.visitDelta({
   v: 1,
+  rule: "std1",
   at: 10,
   ownedTotal: 10,
   wishTotal: 10,
@@ -153,6 +157,87 @@ const changed = Value.visitDelta({
 }, portfolio);
 assert.equal(changed.owned.same, false);
 assert.match(Value.visitLine(changed, "owned"), /including cards you added or removed/);
+
+const NOTICE = "Prices now use the standard printing.";
+function noticeCount(html) {
+  return html.split(NOTICE).length - 1;
+}
+function cardSection(html, className) {
+  const match = html.match(new RegExp(`<section class="value-card ${className}[\\s\\S]*?</section>`));
+  assert.ok(match, className + " card is rendered");
+  return match[0];
+}
+function fineLines(sectionHtml) {
+  return [...sectionHtml.matchAll(/<p class="fine">([^<]*)<\/p>/g)].map(match => match[1]);
+}
+function unmarkedStore(raw) {
+  const bag = new Map();
+  const store = {
+    getItem(key) { return bag.has(key) ? bag.get(key) : null; },
+    setItem(key, value) { bag.set(key, String(value)); }
+  };
+  store.setItem(Value.KEY, JSON.stringify(raw));
+  return store;
+}
+
+const bothPrior = unmarkedStore({
+  v: 1,
+  at: 50,
+  ownedTotal: 10,
+  wishTotal: 10,
+  ownedKey: portfolio.owned.key,
+  wishKey: portfolio.wish.key
+});
+const bothReset = Value.visitDelta(Value.readSnapshot(bothPrior), portfolio);
+assert.equal(bothReset.kind, "reset");
+assert.equal(bothReset.home, "owned");
+const bothHtml = ValueUI.markup(portfolio, bothReset);
+const bothOwned = cardSection(bothHtml, "value-owned");
+const bothWish = cardSection(bothHtml, "value-wish");
+assert.equal(noticeCount(bothHtml), 1, "the standard-printing notice renders once");
+assert.equal(noticeCount(bothOwned), 1);
+assert.equal(noticeCount(bothWish), 0);
+assert.equal(Value.visitLine(bothReset, "owned"), NOTICE);
+assert.equal(Value.visitLine(bothReset, "wish"), "");
+assert.deepEqual(fineLines(bothOwned).filter(line => line === NOTICE), [NOTICE]);
+assert.equal(fineLines(bothOwned).some(line => /since your last visit|Up \$|Down \$/.test(line)), false);
+assert.equal(fineLines(bothWish).some(line => /standard printing|since your last visit|Up \$|Down \$/.test(line)), false);
+assert.equal(Value.writeSnapshot(bothPrior, portfolio, 80), true);
+assert.equal(JSON.parse(bothPrior.getItem(Value.KEY)).rule, "std1");
+const bothAgain = Value.visitDelta(Value.readSnapshot(bothPrior), portfolio);
+const bothAgainHtml = ValueUI.markup(portfolio, bothAgain);
+assert.equal(noticeCount(bothAgainHtml), 0, "a re-stamped snapshot does not repeat the notice");
+assert.match(cardSection(bothAgainHtml, "value-owned"), /Unchanged since your last visit/);
+assert.match(cardSection(bothAgainHtml, "value-wish"), /Unchanged since your last visit/);
+
+const wishOnly = Value.build({ cards, ownedIds: [], wishIds: ["base1-25", "base1-25"] });
+assert.equal(wishOnly.owned.ids.length, 0);
+assert.equal(wishOnly.wish.priced, 1);
+const wishPrior = unmarkedStore({
+  v: 1,
+  at: 50,
+  ownedTotal: null,
+  wishTotal: 5,
+  ownedKey: "",
+  wishKey: wishOnly.wish.key
+});
+const wishReset = Value.visitDelta(Value.readSnapshot(wishPrior), wishOnly);
+assert.equal(wishReset.kind, "reset");
+assert.equal(wishReset.home, "wish");
+const wishHtml = ValueUI.markup(wishOnly, wishReset);
+const wishEmpty = cardSection(wishHtml, "value-empty");
+const wishCard = cardSection(wishHtml, "value-wish");
+assert.equal(noticeCount(wishHtml), 1, "wishlist-only still shows the notice once");
+assert.equal(noticeCount(wishEmpty), 0);
+assert.equal(noticeCount(wishCard), 1);
+assert.equal(Value.visitLine(wishReset, "owned"), "");
+assert.equal(Value.visitLine(wishReset, "wish"), NOTICE);
+assert.doesNotMatch(wishEmpty, /standard printing|since your last visit|Up \$|Down \$/);
+assert.doesNotMatch(wishCard, /since your last visit/);
+assert.equal(Value.writeSnapshot(wishPrior, wishOnly, 90), true);
+const wishAgainHtml = ValueUI.markup(wishOnly, Value.visitDelta(Value.readSnapshot(wishPrior), wishOnly));
+assert.equal(noticeCount(wishAgainHtml), 0);
+assert.match(cardSection(wishAgainHtml, "value-wish"), /Unchanged since your last visit/);
 
 const cache = JSON.parse(readFileSync(resolve(root, "data/scrydex.json"), "utf8"));
 const real = Value.build({ cards: cache.cards, ownedIds: ["base1-4", "base1-2", "not-a-card"], wishIds: ["base1-15"] });
@@ -228,7 +313,7 @@ const boot = `(() => {
     {id:"base1-25",name:"Pikachu",set:"Base",setId:"base1",number:"25",img:"https://assets.tcgdex.net/en/base/base1/25/high.webp",thumb:"https://assets.tcgdex.net/en/base/base1/25/low.webp"}
   ]));
   localStorage.setItem("bh.daily.v1", JSON.stringify({ v:1, current:0, best:0, lastPlayed:"", prompted: bag.year + "-" + bag.month + "-" + bag.day, days:{} }));
-  localStorage.setItem("bh.value.v1", JSON.stringify({ v:1, at: Date.now() - 86400000, ownedTotal: 150, wishTotal: 10, ownedKey: "base1-2,base1-4", wishKey: "base1-25" }));
+  localStorage.setItem("bh.value.v1", JSON.stringify({ v:1, rule:"std1", at: Date.now() - 86400000, ownedTotal: 150, wishTotal: 10, ownedKey: "base1-2,base1-4", wishKey: "base1-25" }));
   window.__imgErrors = [];
   window.addEventListener("error", (event) => {
     const target = event.target;

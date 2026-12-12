@@ -32,14 +32,13 @@
     return Number.isFinite(n) && n > 0 ? n : null;
   }
 
-  function dayKey(value) {
-    const m = String(value || "").match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-    if (!m) return 0;
-    const y = Number(m[1]);
-    const mo = Number(m[2]);
-    const d = Number(m[3]);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
-    return y * 10000 + mo * 100 + d;
+  function rawPrice() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderRawPrice && g.BinderRawPrice.headline) return g.BinderRawPrice;
+    if (typeof require === "function") {
+      try { return require("./raw-price.js"); } catch (e) { return null; }
+    }
+    return null;
   }
 
   function cleanPerson(value) {
@@ -140,23 +139,11 @@ function speciesHit(cardName, species) {
     return cleanPerson(typeof rec.illustrator === "string" ? rec.illustrator : rec.artist);
   }
 
+  /* Cheapest standard raw near-mint row. See js/raw-price.js. */
   function latestPrice(rec) {
-    const rows = rec && Array.isArray(rec.history) ? rec.history : [];
-    const latest = new Map();
-    rows.forEach(row => {
-      if (!row || typeof row !== "object") return;
-      const price = positive(row.m);
-      const day = dayKey(row.d);
-      if (!price || !day) return;
-      const variant = String(row.v || "");
-      const prev = latest.get(variant);
-      if (!prev || day >= prev.day) latest.set(variant, { day, price });
-    });
-    let best = null;
-    latest.forEach(item => {
-      if (best == null || item.price < best) best = item.price;
-    });
-    return best;
+    const lib = rawPrice();
+    const quote = lib && lib.headline(rec);
+    return quote ? quote.price : null;
   }
 
   function splitId(id) {

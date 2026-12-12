@@ -210,6 +210,7 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 
 /* Tapping the small print lifts it into the 3D view. The price stays the
    first thing on the page, so the print does not take the top of the phone. */
+.variant-tag{display:inline-flex;align-items:center;flex:none;max-width:100%;padding:2px 8px;border:2px solid var(--ink);border-radius:999px;background:var(--butter);color:var(--ink);font-family:Nunito,sans-serif;font-weight:800;font-size:12px;line-height:1.2;box-shadow:2px 2px 0 var(--ink)}
 #profile .phead{align-items:flex-start}
 #profile .phead .thumb{padding:0;cursor:zoom-in;width:72px;height:auto;aspect-ratio:63/88;border-radius:8px;transition:transform .16s cubic-bezier(.2,.8,.2,1)}
 #profile .phead .thumb:active{transform:scale(.97)}

@@ -159,6 +159,15 @@
     return write(storage, all);
   }
 
+  function rawPrice() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderRawPrice && g.BinderRawPrice.headlineBeats) return g.BinderRawPrice;
+    if (typeof require === "function") {
+      try { return require("./raw-price.js"); } catch (e) { return null; }
+    }
+    return null;
+  }
+
   function quoteRecord(rec) {
     if (!rec || rec.missing || !Array.isArray(rec.history)) return null;
     const byVariant = new Map();
@@ -176,14 +185,17 @@
       list.push({ t: t, value: price });
     });
     let best = null;
+    const lib = rawPrice();
     byVariant.forEach((points, variant) => {
       points.sort((a, b) => a.t - b.t);
       const latest = points[points.length - 1];
       if (!latest || !(latest.value > 0)) return;
-      const better = !best
+      const next = { variant: variant, latest: latest.value, points: points.length };
+      const prevPick = best && { variant: best.variant, latest: best.latest, points: best.points };
+      const better = lib ? lib.headlineBeats(next, prevPick) : (!best
         || latest.value < best.latest
         || (latest.value === best.latest && points.length > best.points)
-        || (latest.value === best.latest && points.length === best.points && variant < best.variant);
+        || (latest.value === best.latest && points.length === best.points && variant < best.variant));
       if (better) best = { variant: variant, latest: latest.value, points: points.length, t: latest.t };
     });
     if (!best) return null;
