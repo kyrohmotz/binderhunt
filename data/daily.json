@@ -14204,6 +14204,16 @@
       "source": "tcgplayer",
       "eur": 57.32,
       "at": "2026-12-11T01:07:43Z"
+    },
+    "2026-12-13": {
+      "id": "xy12-107",
+      "price": 8.44,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 17.14,
+      "at": "2026-12-12T01:10:57Z"
     }
   }
 }
