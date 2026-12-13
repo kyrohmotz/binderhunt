@@ -14224,6 +14224,16 @@
       "source": "tcgplayer",
       "eur": 566.33,
       "at": "2026-12-12T23:42:39Z"
+    },
+    "2026-12-15": {
+      "id": "swsh4-50",
+      "price": 5.57,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 12.62,
+      "at": "2026-12-13T23:29:46Z"
     }
   }
 }
