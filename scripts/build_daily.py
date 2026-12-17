@@ -4,7 +4,7 @@
 Reads the public TCGdex catalog and the committed Scrydex cache. It does not
 call Scrydex and does not use an API key. A card is kept only when TCGdex has
 a TCGplayer market price, the same number the profile shows for its cheapest
-printing. Cardmarket trend is not a price. America/New_York dates are assigned
+standard printing. Cardmarket trend is not a price. America/New_York dates are assigned
 in order, so the file is the puzzle: the site does not re-roll a day that is
 already scheduled.
 
@@ -239,8 +239,24 @@ def species_of(name: str) -> str:
     return kept[-1].lower() if kept else ""
 
 
+_ODDBALL_PRINTING = re.compile(r"jumbo|oversize|metal|stamp|signed|autograph|misprint|miscut|error")
+_STANDARD_PRINTING = re.compile(r"normal|holo|foil|reverse|edition|unlimited|shadowless|cosmos|cracked|ereader")
+
+
+def is_standard_printing(name: str) -> bool:
+    """Same standard-printing rule as js/raw-price.js."""
+    key = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    if not key or _ODDBALL_PRINTING.search(key):
+        return False
+    return _STANDARD_PRINTING.search(key) is not None
+
+
 def choose_price(card: dict):
-    """Cheapest TCGplayer market, matching the profile's default printing."""
+    """Cheapest standard TCGplayer market, matching the profile default.
+
+    Jumbo, metal, stamp, signed, and similar keys are skipped when a
+    standard printing has a market. See js/raw-price.js.
+    """
     table = ((card.get("pricing") or {}).get("tcgplayer") or {})
     options = []
     if isinstance(table, dict):
@@ -252,8 +268,10 @@ def choose_price(card: dict):
                 options.append((key, market))
     if not options:
         return None
-    options.sort(key=lambda item: (item[1], item[0]))
-    key, price = options[0]
+    standard = [item for item in options if is_standard_printing(item[0])]
+    pool = standard or options
+    pool.sort(key=lambda item: (item[1], item[0]))
+    key, price = pool[0]
     return round(price, 2), key, len(options)
 
 

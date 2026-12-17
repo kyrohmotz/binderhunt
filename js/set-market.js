@@ -1,7 +1,9 @@
 /* Set market summary and card sort from prices already saved in this repo.
    Loaded as a classic script (window.BinderSetMarket) and as CommonJS.
-   A price is the cheapest latest raw market in the Scrydex cache. Graded
-   rows are ignored. Zero, NaN, and anything under one cent are unpriced.
+   A price is the headline raw market from js/raw-price.js: the cheapest
+   latest standard printing. Oddball rows count only when the card has
+   no standard printing. Graded rows are ignored. Zero, NaN, and anything
+   under one cent are unpriced.
    The page stores the sort in bh.setsort.v1 and does not write any other key. */
 (function (root, factory) {
   const api = factory();
@@ -16,21 +18,13 @@
     return String(value == null ? "" : value).replace(/\s+/g, " ").trim();
   }
 
-  function positive(value) {
-    const n = typeof value === "number" ? value : (value == null || value === "" ? NaN : Number(value));
-    if (!Number.isFinite(n) || n < 0.01) return null;
-    const rounded = Math.round(n * 100) / 100;
-    return rounded >= 0.01 ? rounded : null;
-  }
-
-  function dayKey(value) {
-    const m = String(value || "").match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-    if (!m) return 0;
-    const y = Number(m[1]);
-    const mo = Number(m[2]);
-    const d = Number(m[3]);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
-    return y * 10000 + mo * 100 + d;
+  function rawPrice() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderRawPrice && g.BinderRawPrice.headline) return g.BinderRawPrice;
+    if (typeof require === "function") {
+      try { return require("./raw-price.js"); } catch (e) { return null; }
+    }
+    return null;
   }
 
   function moneyText(value) {
@@ -68,22 +62,9 @@
   }
 
   function latestRaw(rec) {
-    const rows = rec && Array.isArray(rec.history) ? rec.history : [];
-    const latest = new Map();
-    rows.forEach(row => {
-      if (!row || typeof row !== "object") return;
-      const price = positive(row.m);
-      const day = dayKey(row.d);
-      if (!price || !day) return;
-      const variant = String(row.v || "");
-      const prev = latest.get(variant);
-      if (!prev || day >= prev.day) latest.set(variant, { day, price });
-    });
-    let best = null;
-    latest.forEach(item => {
-      if (best == null || item.price < best) best = item.price;
-    });
-    return best;
+    const lib = rawPrice();
+    const quote = lib && lib.headline(rec);
+    return quote ? quote.price : null;
   }
 
   function numId(value) {
@@ -251,7 +232,6 @@
   return {
     KEY,
     SORTS,
-    positive,
     moneyText,
     bucketOf,
     displayLabel,

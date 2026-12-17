@@ -86,6 +86,15 @@
     return String(key || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
   }
 
+  function rawPrice() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderRawPrice && g.BinderRawPrice.headlineBeats) return g.BinderRawPrice;
+    if (typeof require === "function") {
+      try { return require("./raw-price.js"); } catch (e) { return null; }
+    }
+    return null;
+  }
+
   function seriesFor(rec) {
     if (!rec || rec.missing || !Array.isArray(rec.history)) return null;
     const byVariant = new Map();
@@ -103,6 +112,7 @@
       list.push({ t, value: price });
     });
     let best = null;
+    const lib = rawPrice();
     byVariant.forEach((points, variant) => {
       points.sort((a, b) => a.t - b.t);
       const compact = [];
@@ -113,10 +123,12 @@
       });
       const latest = compact[compact.length - 1];
       if (!latest || !(latest.value > 0)) return;
-      const better = !best
+      const next = { variant, latest: latest.value, points: compact.length };
+      const prev = best && { variant: best.variant, latest: best.latest.value, points: best.points.length };
+      const better = lib ? lib.headlineBeats(next, prev) : (!best
         || latest.value < best.latest.value
         || (latest.value === best.latest.value && compact.length > best.points.length)
-        || (latest.value === best.latest.value && compact.length === best.points.length && variant < best.variant);
+        || (latest.value === best.latest.value && compact.length === best.points.length && variant < best.variant));
       if (better) best = { variant, points: compact, latest };
     });
     return best;
@@ -342,6 +354,8 @@
     return Math.round(value * 100) / 100;
   }
 
+  const RULE = "std1";
+
   function readSnapshot(storage) {
     if (!storage || typeof storage.getItem !== "function") return null;
     let raw = null;
@@ -354,7 +368,7 @@
     const ownedKey = typeof raw.ownedKey === "string" ? raw.ownedKey : "";
     const wishKey = typeof raw.wishKey === "string" ? raw.wishKey : "";
     if (ownedKey.length > 20000 || wishKey.length > 20000) return null;
-    return { v: 1, at: raw.at, ownedTotal, wishTotal, ownedKey, wishKey };
+    return { v: 1, at: raw.at, ownedTotal, wishTotal, ownedKey, wishKey, rule: raw.rule === RULE ? RULE : "" };
   }
 
   function sideDelta(previousTotal, previousKey, nextTotal, nextKey) {
@@ -364,8 +378,21 @@
     return { kind: "return", delta: dir === "flat" ? 0 : delta, dir, same: previousKey === nextKey };
   }
 
+  function noticeHome(portfolio) {
+    const owned = portfolio && portfolio.owned;
+    const wish = portfolio && portfolio.wish;
+    if (owned && owned.ids && owned.ids.length) return "owned";
+    if (wish && wish.ids && wish.ids.length) return "wish";
+    return "owned";
+  }
+
   function visitDelta(previous, portfolio) {
     if (!previous || !portfolio) return { kind: "first", at: null };
+    // A snapshot from before the standard-printing rule has no marker.
+    // Comparing those dollars would show a fake jump, so the page says
+    // so once: on the owned card, or on the wishlist card when nothing
+    // is owned. The next write stores the new total with the marker.
+    if (previous.rule !== RULE) return { kind: "reset", at: previous.at, home: noticeHome(portfolio) };
     return {
       kind: "return",
       at: previous.at,
@@ -377,6 +404,7 @@
   function snapshotFrom(portfolio, at) {
     return {
       v: 1,
+      rule: RULE,
       at,
       ownedTotal: portfolio.owned.total,
       wishTotal: portfolio.wish.total,
@@ -424,6 +452,12 @@
   }
 
   function visitLine(report, sideName) {
+    if (report && report.kind === "reset") {
+      const home = report.home === "wish" ? "wish" : "owned";
+      const side = sideName === "wish" ? "wish" : "owned";
+      if (side !== home) return "";
+      return "Prices now use the standard printing.";
+    }
     if (!report || report.kind !== "return") return "We'll remember this total for your next visit.";
     const side = report[sideName];
     if (!side || side.kind === "unknown") return "Last visit had no priced total to compare.";
@@ -536,6 +570,7 @@
 
   return {
     KEY,
+    RULE,
     positive,
     seriesFor,
     windowMove,

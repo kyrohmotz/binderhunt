@@ -16,7 +16,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const css = readFileSync(resolve(root, "css/polish.css"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-31"/);
+assert.match(sw, /const VERSION = "bh-32"/);
 assert.match(sw, /"js\/set-market\.js"/);
 assert.match(html, /js\/set-market\.js/);
 assert.match(app, /BinderSetMarket/);
