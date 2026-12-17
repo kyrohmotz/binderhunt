@@ -19,7 +19,7 @@ const ValueUI = globalThis.BinderValueUI;
 
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
-assert.match(sw, /const VERSION = "bh-32"/);
+assert.match(sw, /const VERSION = "bh-33"/);
 assert.match(sw, /"js\/value\.js"/);
 assert.match(sw, /"js\/value-ui\.js"/);
 assert.match(sw, /"css\/value\.css"/);

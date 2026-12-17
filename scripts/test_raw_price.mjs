@@ -26,7 +26,7 @@ const cards = JSON.parse(readFileSync(resolve(root, "data/scrydex.json"), "utf8"
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-32"/);
+assert.match(sw, /const VERSION = "bh-33"/);
 assert.match(sw, /"js\/raw-price\.js"/);
 assert.match(html, /js\/raw-price\.js/);
 assert.doesNotMatch(readFileSync(resolve(root, "js/raw-price.js"), "utf8"), /api\.scrydex\.com|tcgdex\.net/);
