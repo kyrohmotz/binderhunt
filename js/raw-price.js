@@ -4,11 +4,15 @@
    fetch Scrydex. Graded sales live on a different array and are never
    a raw price.
 
-   The headline is the cheapest latest raw near-mint market among
-   standard printings. "Latest" is the newest saved day with a positive
-   price of at least one cent; a later zero does not erase it. A tie
-   keeps the printing with more saved days, then the variant name that
-   sorts first, so the same card does not hop between printings.
+   The headline is the card's normal, most common printing. "Latest"
+   is the newest saved day with a positive price of at least one cent;
+   a later zero does not erase it. Unlimited, normal, and plain holofoil
+   come first. 1st Edition, Shadowless, reverse holo, cracked-ice,
+   cosmos, and non-e-reader rows are used only when no common printing
+   exists. A 1st Edition or Shadowless row priced at or below a common
+   printing is never the headline. Inside one rank, the cheaper latest
+   price wins, then the printing with more saved days, then the variant
+   name that sorts first, so the same card does not hop between printings.
 
    Standard printings are the finishes and editions in the cache:
    normal, holofoil, reverse holofoil, 1st edition, unlimited,
@@ -32,6 +36,9 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const ODD = /jumbo|oversize|metal|stamp|signed|autograph|misprint|miscut|error/;
   const STANDARD = /normal|holo|foil|reverse|edition|unlimited|shadowless|cosmos|cracked|ereader/;
+  const EDITION_PREMIUM = /firstedition|1stedition|shadowless/;
+  const OTHER_PREMIUM = /reverse|cracked|cosmos|nonereader/;
+  const COMMON = /unlimited|normal|holo|foil/;
 
   function normalizeKey(name) {
     return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -41,6 +48,23 @@
     const key = normalizeKey(name);
     if (!key || ODD.test(key)) return false;
     return STANDARD.test(key);
+  }
+
+  /* 0 common base, 1 premium standard, 2 oddball or unknown.
+     Premium tokens win over "unlimited" and "holo", so
+     unlimitedShadowlessHolofoil stays a Shadowless row. */
+  function printingTier(name) {
+    const key = normalizeKey(name);
+    if (!key || ODD.test(key) || !STANDARD.test(key)) return 2;
+    if (EDITION_PREMIUM.test(key) || OTHER_PREMIUM.test(key)) return 1;
+    if (COMMON.test(key)) return 0;
+    return 1;
+  }
+
+  function isEditionPremium(name) {
+    const key = normalizeKey(name);
+    if (!key || printingTier(name) === 2) return false;
+    return EDITION_PREMIUM.test(key);
   }
 
   function displayLabel(name) {
@@ -80,15 +104,19 @@
     return y * 10000 + mo * 100 + d;
   }
 
-  /* True when next should replace prev. Standard printings beat oddball
-     ones at any price. Inside that group, the cheaper latest price wins,
-     then the longer saved series, then the variant name. */
+  /* True when next should replace prev. Common printings beat premium
+     ones, and any standard printing beats an oddball row. A 1st Edition
+     or Shadowless row priced at or below the common printing never
+     wins, including an equal price. Inside one rank, the cheaper latest
+     price wins, then the longer saved series, then the variant name. */
   function headlineBeats(next, prev) {
     if (!next || !(next.latest > 0) || !next.variant) return false;
     if (!prev) return true;
-    const nextStandard = isStandardPrinting(next.variant);
-    const prevStandard = isStandardPrinting(prev.variant);
-    if (nextStandard !== prevStandard) return nextStandard;
+    const nextTier = printingTier(next.variant);
+    const prevTier = printingTier(prev.variant);
+    if (isEditionPremium(next.variant) && prevTier === 0 && next.latest <= prev.latest) return false;
+    if (isEditionPremium(prev.variant) && nextTier === 0 && prev.latest <= next.latest) return true;
+    if (nextTier !== prevTier) return nextTier < prevTier;
     if (next.latest !== prev.latest) return next.latest < prev.latest;
     const nextPoints = next.points > 0 ? next.points : 0;
     const prevPoints = prev.points > 0 ? prev.points : 0;
@@ -148,6 +176,8 @@
 
   return {
     isStandardPrinting,
+    printingTier,
+    isEditionPremium,
     displayLabel,
     variantTag,
     headlineBeats,

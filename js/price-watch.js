@@ -7,11 +7,13 @@
    A card saved before that uses the history point nearest the save day.
    With no save day, the change is the 7-day move from BinderPriceHistory.
 
-   Entries written from here carry rule "std1". An older entry has no
-   marker. anchor() keeps its price when that price is this printing's
-   price at the save time, or a print from within 36 hours before the
-   save. History days are stamped at 00:00 UTC and the sync runs at
-   08:15 UTC, so the cached price can still be the previous print.
+   Entries written from here carry rule "std2". An older entry has no
+   marker, or still carries "std1" from the cheapest-standard rule.
+   anchor() re-reads those the same way: it keeps the saved price when
+   that price is this printing's price at the save time, or a print
+   from within 36 hours before the save. History days are stamped at
+   00:00 UTC and the sync runs at 08:15 UTC, so the cached price can
+   still be the previous print.
    A dollar amount that only shows up further back can belong to a
    different printing, so the baseline becomes this printing's latest
    price. An empty series is left untouched: the history file may still
@@ -23,7 +25,7 @@
   if (root) root.BinderPriceWatch = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const KEY = "bh.pricewatch.v1";
-  const RULE = "std1";
+  const RULE = "std2";
   const MIN_PCT = 3;
   const MAX_PRICE = 1000000;
 

@@ -139,7 +139,7 @@ function speciesHit(cardName, species) {
     return cleanPerson(typeof rec.illustrator === "string" ? rec.illustrator : rec.artist);
   }
 
-  /* Cheapest standard raw near-mint row. See js/raw-price.js. */
+  /* Headline raw near-mint row. See js/raw-price.js. */
   function latestPrice(rec) {
     const lib = rawPrice();
     const quote = lib && lib.headline(rec);

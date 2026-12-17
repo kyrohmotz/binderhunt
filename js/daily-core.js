@@ -114,22 +114,29 @@
     return null;
   }
 
-  /* The profile's default USD price is the cheapest standard TCGplayer
-     market. Jumbo, metal, stamp, and signed rows are skipped when a
-     standard printing has a market. See js/raw-price.js. Mid/low-only
-     printings and Cardmarket averages do not count. */
+  /* The profile's default USD price is the common TCGplayer market.
+     Premium printings are used only when no common printing exists.
+     Jumbo, metal, stamp, and signed rows are skipped when a standard
+     printing has a market. See js/raw-price.js. Mid/low-only printings
+     and Cardmarket averages do not count. */
   function profileUsd(variants) {
     const priced = (Array.isArray(variants) ? variants : []).filter(variant => variant && roundMoney(variant.market));
     if (!priced.length) return null;
     const lib = rawPrice();
-    const standard = lib ? priced.filter(variant => lib.isStandardPrinting(variant.key)) : [];
-    const pool = standard.length ? standard : priced;
-    pool.sort((a, b) => roundMoney(a.market) - roundMoney(b.market) || String(a.key || "").localeCompare(String(b.key || "")));
-    const variant = pool[0];
+    let best = null;
+    priced.forEach(variant => {
+      const candidate = { variant: variant.key || "", latest: roundMoney(variant.market), points: 0 };
+      const prev = best && { variant: best.key || "", latest: roundMoney(best.market), points: 0 };
+      const better = lib && lib.headlineBeats
+        ? lib.headlineBeats(candidate, prev)
+        : (!prev || candidate.latest < prev.latest || (candidate.latest === prev.latest && candidate.variant < prev.variant));
+      if (better) best = variant;
+    });
+    if (!best) return null;
     return {
-      price: roundMoney(variant.market),
-      variant: variant.key || "",
-      printing: variant.label || "",
+      price: roundMoney(best.market),
+      variant: best.key || "",
+      printing: best.label || "",
       alts: priced.length
     };
   }
