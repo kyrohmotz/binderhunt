@@ -319,10 +319,21 @@ function eraOf(id){
 }
 function numId(v){ const n = parseInt(String(v || "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 0; }
 function announce(text){ live.textContent = ""; setTimeout(() => { live.textContent = text; }, 20); }
-function noteMilestones(){
+function noteMilestones(opts){
   const ui = window.BinderMilestonesUI;
   if (!ui || typeof ui.sync !== "function") return;
-  try { ui.sync(); } catch (e) {}
+  try { ui.sync(opts); } catch (e) {}
+}
+let milestoneTimer = 0;
+/* The price cache can finish while the hunt is publishing a match count.
+   Stay off that turn, and do not scan the catalog here. Set, dex, and
+   value trophies are counted on the next collection change or Value visit. */
+function noteMilestonesLater(){
+  if (milestoneTimer) clearTimeout(milestoneTimer);
+  milestoneTimer = setTimeout(() => {
+    milestoneTimer = 0;
+    noteMilestones({ lite: true });
+  }, 0);
 }
 function reduceMotion(){
   if (settings.reduce === "on") return true;
@@ -1517,7 +1528,7 @@ function applyScrydex(){
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
   if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh();
   ensureTargets().then(() => { if (scrydex.ready) paintDealsBadge(); }).catch(() => {});
-  if (scrydex.ready) noteMilestones();
+  if (scrydex.ready) noteMilestonesLater();
 }
 /* The price cache is about 26MB. Parsing it on the page thread freezes swipes,
    and downloading it with the first card blows the load. A worker parses it

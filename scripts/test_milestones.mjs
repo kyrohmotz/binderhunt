@@ -185,15 +185,23 @@ const themed = Milestones.evaluate(zeros({
 }));
 assert.equal(themed.measures.themed, 1);
 assert.equal(byId(themed, "binder-theme").earned, true);
+assert.equal(byId(themed, "binder-theme").label, "Create your first themed binder");
+assert.equal(byId(themed, "binder-theme").done, "Created your first themed binder");
+assert.equal(byId(themed, "import-first").done, "Imported a collection");
+assert.equal(byId(themed, "watch-first").done, "Started a price watch");
+assert.equal(byId(themed, "set-complete").done, "Finished your first set");
 const plain = Milestones.evaluate(zeros({ themedCount: null, binders: [{ id: "plain", name: "Pile", theme: { kind: "none" } }] }));
 assert.equal(plain.measures.themed, 0);
 assert.equal(byId(plain, "binder-theme").earned, false);
 
-assert.equal(Milestones.sumPrices([10, NaN, 0, 0.004, Infinity, -4, "nope", null, 5.5, 0.009]), 15.5);
+assert.equal(Milestones.sumPrices([10, NaN, 0, 0.004, 0.005, 0.009, Infinity, -4, "nope", null, 5.5]), 15.5);
+assert.equal(Milestones.sumPrices([0.005, 0.009]), 0);
 assert.equal(Milestones.sumPrices([NaN, 0, Infinity]), 0);
 assert.equal(Milestones.finitePrice(NaN), null);
 assert.equal(Milestones.finitePrice(0), null);
 assert.equal(Milestones.finitePrice(0.004), null);
+assert.equal(Milestones.finitePrice(0.005), null);
+assert.equal(Milestones.finitePrice(0.009), null);
 assert.equal(Milestones.finitePrice("12.5"), 12.5);
 
 const priced = {
@@ -232,6 +240,43 @@ const fromCatalog = Milestones.evaluate({
   wishCount: 0,
   ownedCount: 4
 });
+const subcent = {
+  "mix-1": {
+    name: "Mixed",
+    history: [
+      { d: "2026/10/01", v: "normal", m: 0.005 },
+      { d: "2026/10/01", v: "holofoil", m: 12.34 }
+    ]
+  },
+  "cent-1": {
+    name: "Specks",
+    history: [
+      { d: "2026/10/01", v: "normal", m: 0.005 },
+      { d: "2026/10/02", v: "normal", m: 0.009 }
+    ]
+  }
+};
+const mixedValue = Milestones.evaluate({
+  cards: subcent,
+  ownedIds: ["mix-1", "cent-1"],
+  wishIds: [],
+  wishCount: 0,
+  ownedCount: 2
+});
+assert.equal(mixedValue.measures.value, 12.34);
+assert.equal(byId(mixedValue, "value-25").earned, false);
+assert.equal(byId(mixedValue, "value-25").label, "$12.34 of $25");
+assert.equal(/\$0\.01\b/.test(Milestones.markup(mixedValue)), false);
+const onlySubcent = Milestones.evaluate({
+  cards: { "cent-1": subcent["cent-1"] },
+  ownedIds: ["cent-1"],
+  wishIds: [],
+  wishCount: 0,
+  ownedCount: 1
+});
+assert.equal(onlySubcent.measures.value, 0);
+assert.equal(/\$0\.01\b/.test(Milestones.markup(onlySubcent)), false);
+
 assert.equal(fromCatalog.measures.value, 40);
 assert.equal(byId(fromCatalog, "value-25").earned, true);
 assert.equal(byId(fromCatalog, "value-100").earned, false);

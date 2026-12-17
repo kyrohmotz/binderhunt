@@ -43,7 +43,7 @@
     return names;
   }
 
-  function collect() {
+  function collect(opts) {
     const M = window.BinderMilestones;
     if (!M) return null;
     const extras = {
@@ -52,9 +52,13 @@
       today: window.BinderDaily && BinderDaily.nyDateISO ? BinderDaily.nyDateISO(new Date()) : ""
     };
     if (typeof binderState !== "undefined" && binderState && Array.isArray(binderState.binders)) extras.binders = binderState.binders;
-    if (typeof scrydex !== "undefined" && scrydex && scrydex.ready && scrydex.cards) extras.cards = scrydex.cards;
-    const names = speciesNames();
-    if (names) extras.speciesNames = names;
+    // Indexing the price cache is the slow part. The tick that follows
+    // the cache landing stays on storage so it does not stall the hunt.
+    if (!(opts && opts.lite)) {
+      if (typeof scrydex !== "undefined" && scrydex && scrydex.ready && scrydex.cards) extras.cards = scrydex.cards;
+      const names = speciesNames();
+      if (names) extras.speciesNames = names;
+    }
     return M.readSnapshot(window.localStorage, extras);
   }
 
@@ -101,7 +105,7 @@
     const toast = ensureToast();
     const reduce = reduceMotion();
     const cheer = item.cheer || item.title || "Milestone";
-    const line = item.label || "";
+    const line = item.done || item.cheer || "";
     toast.hidden = false;
     toast.classList.toggle("is-on", !reduce);
     const emoji = toast.querySelector("[data-emoji]");
@@ -131,12 +135,12 @@
     pump();
   }
 
-  function sync() {
+  function sync(opts) {
     if (!window.BinderMilestones) return null;
     let model = null;
     let result = null;
     try {
-      model = collect();
+      model = collect(opts);
       if (!model) return null;
       result = BinderMilestones.reconcile(window.localStorage, model);
     } catch (e) {
