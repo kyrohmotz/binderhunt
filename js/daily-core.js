@@ -105,13 +105,27 @@
     return n > 0.2 && n < 5 ? n : 0;
   }
 
-  /* The profile's default USD price is the cheapest TCGplayer market.
-     Mid/low-only printings and Cardmarket averages do not count. */
+  function rawPrice() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.BinderRawPrice && g.BinderRawPrice.isStandardPrinting) return g.BinderRawPrice;
+    if (typeof require === "function") {
+      try { return require("./raw-price.js"); } catch (e) { return null; }
+    }
+    return null;
+  }
+
+  /* The profile's default USD price is the cheapest standard TCGplayer
+     market. Jumbo, metal, stamp, and signed rows are skipped when a
+     standard printing has a market. See js/raw-price.js. Mid/low-only
+     printings and Cardmarket averages do not count. */
   function profileUsd(variants) {
     const priced = (Array.isArray(variants) ? variants : []).filter(variant => variant && roundMoney(variant.market));
     if (!priced.length) return null;
-    priced.sort((a, b) => roundMoney(a.market) - roundMoney(b.market) || String(a.key || "").localeCompare(String(b.key || "")));
-    const variant = priced[0];
+    const lib = rawPrice();
+    const standard = lib ? priced.filter(variant => lib.isStandardPrinting(variant.key)) : [];
+    const pool = standard.length ? standard : priced;
+    pool.sort((a, b) => roundMoney(a.market) - roundMoney(b.market) || String(a.key || "").localeCompare(String(b.key || "")));
+    const variant = pool[0];
     return {
       price: roundMoney(variant.market),
       variant: variant.key || "",

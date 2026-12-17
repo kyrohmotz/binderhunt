@@ -1083,9 +1083,55 @@ function themeLabel(theme){
   return "Any card";
 }
 function setName(id){ const s = meta.sets.find(x => x.id === id); return s ? s.name : id; }
+function pricedVariants(card){
+  return ((card && card.variants) || []).filter(v => v && (pos(v.market) || pos(v.mid) || pos(v.low)));
+}
+function rawPriceLib(){
+  return window.BinderRawPrice && BinderRawPrice.headline ? BinderRawPrice : null;
+}
+function cacheHeadline(card){
+  const lib = rawPriceLib();
+  if (!lib || !card) return null;
+  const rec = scryRecord(card);
+  if (!rec || rec.missing) return null;
+  return lib.headline(rec);
+}
+function standardMarketVariant(list){
+  const priced = (list || []).filter(v => v && pos(v.market));
+  if (!priced.length) return null;
+  const lib = rawPriceLib();
+  const standard = lib ? priced.filter(v => lib.isStandardPrinting(v.key)) : [];
+  const pool = standard.length ? standard : priced;
+  return pool.slice().sort((a, b) => pos(a.market) - pos(b.market) || String(a.key || "").localeCompare(String(b.key || "")))[0];
+}
+function variantKeyNorm(name){
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function headlineVariant(card){
+  const list = pricedVariants(card);
+  const quote = cacheHeadline(card);
+  // The saved headline wins over a live catalog row. A catalog holofoil
+  // must not replace a cheaper standard printing, and it must not hide an
+  // oddball row when that row is the only saved price.
+  if (quote && pos(quote.price)) {
+    const want = variantKeyNorm(quote.variant);
+    const match = list.find(v => variantKeyNorm(v.key) === want);
+    const base = match
+      ? Object.assign({}, match, { market:quote.price })
+      : { key:quote.variant, label:quote.label || "", market:quote.price, productId:null };
+    if (quote.oddball) return Object.assign({}, base, { oddball:true, tag:quote.tag || "" });
+    return base;
+  }
+  const standard = standardMarketVariant(list);
+  if (standard) return standard;
+  return list.slice().sort((a, b) => (pos(a.market) || 1e12) - (pos(b.market) || 1e12))[0] || null;
+}
 function usdOf(card){
-  const markets = (card.variants || []).map(v => pos(v.market)).filter(Boolean);
-  if (markets.length) return Math.min(...markets);
+  if (!card) return null;
+  const quote = cacheHeadline(card);
+  if (quote && pos(quote.price)) return pos(quote.price);
+  const variant = standardMarketVariant(pricedVariants(card));
+  if (variant && pos(variant.market)) return pos(variant.market);
   return pos(card.price);
 }
 function shownMoney(card){
@@ -1121,19 +1167,29 @@ function samePrinting(label, tcgKey){
   return a.raw === b.raw;
 }
 function chosenVariant(names, tcgKey){
+  const key = editionFlags(tcgKey).raw;
+  const exact = names.find(name => editionFlags(name).raw === key);
+  if (exact) return exact;
   const matches = names.filter(name => samePrinting(name, tcgKey));
   if (!matches.length) return "";
-  const key = editionFlags(tcgKey).raw;
-  const exact = matches.find(name => editionFlags(name).raw === key);
-  if (exact) return exact;
   const unlimited = matches.find(name => { const f = editionFlags(name); return f.unlimited && f.raw.includes("holo"); });
   return unlimited || matches[0];
 }
 function selectedVariant(card){
-  const list = (card.variants || []).filter(v => pos(v.market) || pos(v.mid) || pos(v.low));
-  if (!list.length) return null;
-  const want = variantChoice.get(card.id);
-  return list.find(v => v.key === want) || list.slice().sort((a, b) => (pos(a.market) || 1e12) - (pos(b.market) || 1e12))[0];
+  const list = pricedVariants(card);
+  const want = card && variantChoice.get(card.id);
+  if (want) {
+    const picked = list.find(v => v.key === want);
+    if (picked) return picked;
+  }
+  return headlineVariant(card);
+}
+function shownVariantTag(variant){
+  if (!variant || settings.currency === "EUR") return "";
+  if (variant.tag) return variant.tag;
+  const lib = rawPriceLib();
+  if (!lib || lib.isStandardPrinting(variant.key)) return "";
+  return lib.variantTag(variant.key);
 }
 function printingName(variant){
   if (!variant) return "";
@@ -7189,11 +7245,15 @@ function watchRecord(id){
 }
 function watchMove(card){
   if (!card || !card.id || !window.BinderPriceWatch || !window.BinderPriceHistory) return null;
-  const rec = watchRecord(card.id);
+  const points = watchPointsFor(card);
+  let rec = null;
+  try { rec = BinderPriceWatch.anchor(localStorage, card.id, points); }
+  catch (e) { rec = null; }
+  if (!rec) rec = watchRecord(card.id);
   const savedAt = rec && rec.at ? rec.at : saveStamp(card.id);
   try {
     return BinderPriceWatch.move({
-      points: watchPointsFor(card),
+      points,
       savedPrice: rec && rec.price != null ? rec.price : null,
       savedAt,
       windowMove: BinderPriceHistory.windowMove
@@ -7388,12 +7448,14 @@ function marketBlock(card, variant, shown){
   const price = shown ? priceText(shown.amount, shown.currency) : "—";
   const caption = settings.currency === "EUR" ? "Cardmarket average" : "Raw · ungraded";
   const printing = marketCaption(card, variant);
+  const tag = shownVariantTag(variant);
   const detail = settings.currency === "EUR"
     ? (variant && variant.label ? variant.label : "European average")
-    : (printing && printing !== "Market (raw NM)" ? printing + " · near mint" : "Near mint · TCGplayer");
+    : (tag ? tag + " · near mint" : (printing && printing !== "Market (raw NM)" ? printing + " · near mint" : "Near mint · TCGplayer"));
   const updated = priceUpdatedLabel(card);
   const fresh = updated ? `<p class="price-fresh">${esc(updated)}</p>` : "";
-  return `<div class="market"><div class="market-copy"><p class="eyebrow">${esc(caption)}</p><div class="price-row"><p class="market-price">${esc(price)}</p>${badge}</div>${detail ? `<p class="fine">${esc(detail)}</p>` : ""}${fresh}</div></div>`;
+  const tagHtml = tag ? `<span class="variant-tag">${esc(tag)}</span>` : "";
+  return `<div class="market"><div class="market-copy"><p class="eyebrow">${esc(caption)}</p><div class="price-row"><p class="market-price">${esc(price)}</p>${tagHtml}${badge}</div>${detail ? `<p class="fine">${esc(detail)}</p>` : ""}${fresh}</div></div>`;
 }
 function trendHistory(card){
   const variant = selectedVariant(card);
@@ -8187,8 +8249,10 @@ function coreFacts(card){
 }
 function variantToggle(card, variant){
   const variants = (card.variants || []).filter(v => pos(v.market));
-  if (variants.length < 2) return "";
-  return `<div class="vtoggle" role="group" aria-label="Printings">${variants.map(v => `<button type="button" data-variant="${esc(v.key)}" aria-pressed="${variant && variant.key === v.key ? "true" : "false"}">${esc(v.label)}</button>`).join("")}</div>`;
+  const shown = variants.slice();
+  if (variant && pos(variant.market) && !shown.some(v => v.key === variant.key)) shown.unshift(variant);
+  if (shown.length < 2) return "";
+  return `<div class="vtoggle" role="group" aria-label="Printings">${shown.map(v => `<button type="button" data-variant="${esc(v.key)}" aria-pressed="${variant && variant.key === v.key ? "true" : "false"}">${esc(v.label)}</button>`).join("")}</div>`;
 }
 function focusVariant(key){
   const again = [...profileEl.querySelectorAll("[data-variant]")].find(btn => btn.dataset.variant === key);

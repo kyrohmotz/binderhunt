@@ -50,6 +50,7 @@ const SHELL_FILES = [
   "js/art.js",
   "js/share.js",
   "js/themed-binders.js",
+  "js/raw-price.js",
   "js/browse.js",
   "js/set-progress.js",
   "js/set-market.js",

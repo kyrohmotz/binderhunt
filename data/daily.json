@@ -14187,13 +14187,93 @@
     },
     "2026-12-11": {
       "id": "sm11-228",
-      "price": 62.65,
+      "price": 63.86,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 57.51,
-      "at": "2026-12-09T23:06:11Z"
+      "at": "2026-12-11T02:14:31Z"
+    },
+    "2026-12-12": {
+      "id": "bw1-115",
+      "price": 158.11,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 57.32,
+      "at": "2026-12-11T01:07:43Z"
+    },
+    "2026-12-13": {
+      "id": "xy12-107",
+      "price": 8.5,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 17.14,
+      "at": "2026-12-12T23:42:39Z"
+    },
+    "2026-12-14": {
+      "id": "ecard3-11",
+      "price": 70.4,
+      "variant": "normal",
+      "printing": "Normal",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 566.33,
+      "at": "2026-12-12T23:42:39Z"
+    },
+    "2026-12-15": {
+      "id": "swsh4-50",
+      "price": 5.61,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 12.62,
+      "at": "2026-12-15T04:31:31Z"
+    },
+    "2026-12-16": {
+      "id": "ex1-9",
+      "price": 20.29,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 11.33,
+      "at": "2026-12-15T04:31:31Z"
+    },
+    "2026-12-17": {
+      "id": "sv02-238",
+      "price": 12.74,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 3.13,
+      "at": "2026-12-16T18:39:32Z"
+    },
+    "2026-12-18": {
+      "id": "dp2-16",
+      "price": 42.66,
+      "variant": "reverse-holofoil",
+      "printing": "Reverse Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 11.09,
+      "at": "2026-12-16T18:39:33Z"
+    },
+    "2026-12-19": {
+      "id": "sm2-132",
+      "price": 30.97,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 11.76,
+      "at": "2026-12-17T14:52:39Z"
     }
   }
 }

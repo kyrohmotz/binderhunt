@@ -398,7 +398,7 @@ const profile390 = await page.evaluate(() => {
 note(profile390.value === "100.00", "saved target fills the alert field", profile390.value);
 note(profile390.labelled, "alert input has a label");
 note(profile390.text.includes("Alert set at $100.00"), "profile says the alert is set", profile390.text.slice(0, 400));
-note(profile390.text.includes("Cached raw market $80.00"), "profile uses the cached market", profile390.text.slice(0, 500));
+note(profile390.text.includes("Cached raw market $10.00"), "profile uses the cached market", profile390.text.slice(0, 500));
 note(!badMoney(profile390.text), "profile has no NaN, $0, or undefined", profile390.text.slice(0, 300));
 await settle(page);
 await shot(page, "profile_target_390");
@@ -421,8 +421,8 @@ const deals390 = await page.evaluate(() => {
   }).map(el => el.textContent.slice(0, 40));
   return { text, names, broken, off };
 });
-note(deals390.names[0] === "Charizard" && deals390.names[1] === "Blastoise", "deals are sorted best first", deals390.names.join(", "));
-note(deals390.text.includes("Now $80.00") && deals390.text.includes("Target $100.00"), "deal shows current price and target", deals390.text.slice(0, 400));
+note(deals390.names[0] === "Blastoise" && deals390.names[1] === "Charizard", "deals are sorted best first", deals390.names.join(", "));
+note(deals390.text.includes("Now $4.00") && deals390.text.includes("Now $10.00") && deals390.text.includes("Target $100.00"), "deal shows current price and target", deals390.text.slice(0, 400));
 note(deals390.text.includes("since you saved it") && deals390.text.includes("since your last visit"), "deal shows both drops", deals390.text.slice(0, 500));
 note(!badMoney(deals390.text), "deals shelf has no NaN, $0, or undefined", deals390.text.slice(0, 300));
 note(!deals390.broken.length, "deal art loaded", deals390.broken.join(" "));

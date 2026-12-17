@@ -141,24 +141,13 @@
   }
 
   function localLatest(rec) {
-    const rows = rec && Array.isArray(rec.history) ? rec.history : [];
-    const latest = new Map();
-    rows.forEach(row => {
-      if (!row || typeof row !== "object") return;
-      const price = positivePrice(typeof row.m === "number" ? row.m : NaN);
-      const match = String(row.d || "").match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-      if (!price || !match) return;
-      const day = Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]);
-      if (!(day > 0)) return;
-      const variant = String(row.v || "");
-      const prev = latest.get(variant);
-      if (!prev || day >= prev.day) latest.set(variant, { day, price });
-    });
-    let best = null;
-    latest.forEach(item => {
-      if (best == null || item.price < best) best = item.price;
-    });
-    return best;
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    let lib = g.BinderRawPrice && g.BinderRawPrice.headline ? g.BinderRawPrice : null;
+    if (!lib && typeof require === "function") {
+      try { lib = require("./raw-price.js"); } catch (e) { lib = null; }
+    }
+    const quote = lib && lib.headline(rec);
+    return quote ? positivePrice(quote.price) : null;
   }
 
   function latestPrice(rec) {
