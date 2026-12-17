@@ -101,7 +101,7 @@
     const intro = bothEmpty
       ? `<p class="fine">A right swipe saves a card, and Got it! marks one you own. Both totals show up here.</p>`
       : `<p class="fine">Raw near-mint prices, in US dollars, from the cached history. Estimates, not financial advice.</p>`;
-    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}<div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
+    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
   }
 
   function summary(data) {
@@ -164,6 +164,7 @@
     if (report.kind === "reset") baseline = window.BinderValue.readSnapshot(window.localStorage);
     rootEl.innerHTML = markup(data, report);
     bind(data);
+    if (window.BinderMilestonesUI) BinderMilestonesUI.mount(document.getElementById("milestoneHost"));
     const spoken = summary(data);
     if (spoken && spoken !== lastAnnounce && typeof announce === "function") {
       lastAnnounce = spoken;

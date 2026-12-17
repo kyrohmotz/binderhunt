@@ -319,6 +319,11 @@ function eraOf(id){
 }
 function numId(v){ const n = parseInt(String(v || "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 0; }
 function announce(text){ live.textContent = ""; setTimeout(() => { live.textContent = text; }, 20); }
+function noteMilestones(){
+  const ui = window.BinderMilestonesUI;
+  if (!ui || typeof ui.sync !== "function") return;
+  try { ui.sync(); } catch (e) {}
+}
 function reduceMotion(){
   if (settings.reduce === "on") return true;
   if (settings.reduce === "off") return false;
@@ -473,8 +478,8 @@ function loadSettings(){
     return { sound:!!raw.sound, haptics:raw.haptics !== false, reduce:raw.reduce === "on" || raw.reduce === "off" ? raw.reduce : "auto", currency:raw.currency === "EUR" ? "EUR" : "USD" };
   } catch (e) { return blank; }
 }
-function saveWish(){ try { localStorage.setItem("binderhuntWish", JSON.stringify(wish)); } catch (e) {} paintContext(); paintCount(); if (tab === "binders") renderBinders(); if (tab === "sets") renderSets(); if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh(); if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh(); if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh(); }
-function saveBinders(){ try { localStorage.setItem(binderStorageKey(), JSON.stringify(binderState)); } catch (e) {} if (tab === "binders") renderBinders(); paintDiscovery(); paintRail(); }
+function saveWish(){ try { localStorage.setItem("binderhuntWish", JSON.stringify(wish)); } catch (e) {} paintContext(); paintCount(); if (tab === "binders") renderBinders(); if (tab === "sets") renderSets(); if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh(); if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh(); if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh(); noteMilestones(); }
+function saveBinders(){ try { localStorage.setItem(binderStorageKey(), JSON.stringify(binderState)); } catch (e) {} if (tab === "binders") renderBinders(); paintDiscovery(); paintRail(); noteMilestones(); }
 function saveFilters(){
   if (filters.set) rememberedSet = "";
   if (filters.type) rememberedType = "";
@@ -575,6 +580,7 @@ function saveOwned(){
   paintRail();
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
+  noteMilestones();
 }
 function blankLog(){ return { v:1, days:[], events:[] }; }
 function loadLog(){
@@ -1511,6 +1517,7 @@ function applyScrydex(){
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
   if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh();
   ensureTargets().then(() => { if (scrydex.ready) paintDealsBadge(); }).catch(() => {});
+  if (scrydex.ready) noteMilestones();
 }
 /* The price cache is about 26MB. Parsing it on the page thread freezes swipes,
    and downloading it with the first card blows the load. A worker parses it
@@ -5728,6 +5735,7 @@ function adoptImport(result){
   if (tab === "sets") renderSets();
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
+  noteMilestones();
 }
 function closeImport(){
   const sheet = document.getElementById("importSheet");
@@ -7347,6 +7355,7 @@ function rememberWatch(card){
     const last = points.length ? points[points.length - 1] : null;
     BinderPriceWatch.remember(localStorage, id, { price: last ? last.value : null, at: Date.now() });
     refreshWatchSurfaces();
+    noteMilestones();
   }).catch(() => {});
 }
 function refreshWatchSurfaces(){

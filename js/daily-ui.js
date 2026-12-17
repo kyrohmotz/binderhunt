@@ -45,6 +45,9 @@
     if (keys.length > 90) keys.slice(0, keys.length - 90).forEach(key => { delete days[key]; });
     state.days = days;
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    if (window.BinderMilestonesUI && typeof BinderMilestonesUI.sync === "function") {
+      try { BinderMilestonesUI.sync(); } catch (err) {}
+    }
   }
 
   function todayISO() { return D.nyDateISO(new Date()); }
