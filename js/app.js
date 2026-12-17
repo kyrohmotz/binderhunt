@@ -319,6 +319,23 @@ function eraOf(id){
 }
 function numId(v){ const n = parseInt(String(v || "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : 0; }
 function announce(text){ live.textContent = ""; setTimeout(() => { live.textContent = text; }, 20); }
+let milestonesReady = null;
+function ensureMilestones(){
+  if (window.BinderMilestonesUI) return Promise.resolve(window.BinderMilestonesUI);
+  if (!milestonesReady) {
+    milestonesReady = loadStyle("css/milestones.css").then(() => loadScript("js/milestones.js")).then(() => loadScript("js/milestones-ui.js")).then(() => window.BinderMilestonesUI);
+  }
+  return milestonesReady.catch(err => { milestonesReady = null; throw err; });
+}
+function noteMilestones(){
+  const run = () => {
+    const ui = window.BinderMilestonesUI;
+    if (!ui || typeof ui.sync !== "function") return;
+    try { ui.sync(); } catch (e) {}
+  };
+  if (window.BinderMilestonesUI) { run(); return; }
+  ensureMilestones().then(run).catch(() => {});
+}
 function reduceMotion(){
   if (settings.reduce === "on") return true;
   if (settings.reduce === "off") return false;
@@ -473,8 +490,8 @@ function loadSettings(){
     return { sound:!!raw.sound, haptics:raw.haptics !== false, reduce:raw.reduce === "on" || raw.reduce === "off" ? raw.reduce : "auto", currency:raw.currency === "EUR" ? "EUR" : "USD" };
   } catch (e) { return blank; }
 }
-function saveWish(){ try { localStorage.setItem("binderhuntWish", JSON.stringify(wish)); } catch (e) {} paintContext(); paintCount(); if (tab === "binders") renderBinders(); if (tab === "sets") renderSets(); if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh(); if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh(); if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh(); }
-function saveBinders(){ try { localStorage.setItem(binderStorageKey(), JSON.stringify(binderState)); } catch (e) {} if (tab === "binders") renderBinders(); paintDiscovery(); paintRail(); }
+function saveWish(){ try { localStorage.setItem("binderhuntWish", JSON.stringify(wish)); } catch (e) {} paintContext(); paintCount(); if (tab === "binders") renderBinders(); if (tab === "sets") renderSets(); if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh(); if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh(); if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh(); noteMilestones(); }
+function saveBinders(){ try { localStorage.setItem(binderStorageKey(), JSON.stringify(binderState)); } catch (e) {} if (tab === "binders") renderBinders(); paintDiscovery(); paintRail(); noteMilestones(); }
 function saveFilters(){
   if (filters.set) rememberedSet = "";
   if (filters.type) rememberedType = "";
@@ -575,6 +592,7 @@ function saveOwned(){
   paintRail();
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
+  noteMilestones();
 }
 function blankLog(){ return { v:1, days:[], events:[] }; }
 function loadLog(){
@@ -3918,9 +3936,12 @@ function ensureDexView(){
 function ensureValueView(){
   const host = document.getElementById("valueScroll");
   if (!host) return;
-  if (window.BinderValueUI) { window.BinderValueUI.open(host); return; }
+  if (window.BinderValueUI && window.BinderMilestonesUI) { window.BinderValueUI.open(host); return; }
   host.innerHTML = `<p class="value-wait" role="status">Adding up cached prices…</p>`;
-  if (!valueAssets) valueAssets = loadScript("js/value.js").then(() => loadScript("js/value-ui.js"));
+  if (!valueAssets) valueAssets = Promise.all([
+    loadScript("js/value.js").then(() => loadScript("js/value-ui.js")),
+    ensureMilestones()
+  ]);
   valueAssets.then(() => {
     if (tab === "value" && window.BinderValueUI) window.BinderValueUI.open(host);
   }).catch(() => {
@@ -5728,6 +5749,7 @@ function adoptImport(result){
   if (tab === "sets") renderSets();
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
+  noteMilestones();
 }
 function closeImport(){
   const sheet = document.getElementById("importSheet");
@@ -7347,6 +7369,7 @@ function rememberWatch(card){
     const last = points.length ? points[points.length - 1] : null;
     BinderPriceWatch.remember(localStorage, id, { price: last ? last.value : null, at: Date.now() });
     refreshWatchSurfaces();
+    noteMilestones();
   }).catch(() => {});
 }
 function refreshWatchSurfaces(){
@@ -9319,3 +9342,4 @@ window.BHDailyHost = {
     return "";
   }
 };
+setTimeout(() => { ensureMilestones().catch(() => {}); }, 0);

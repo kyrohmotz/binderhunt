@@ -977,7 +977,14 @@
     if (censusWait) pending.push(ensureCensus());
     Promise.all(pending).then(() => {
       if (gen !== settleGen) return;
-      settleTimer = setTimeout(() => finishSettled(gen, spec.gem ? 3 : 0), spec.gem ? 80 : 30);
+      // Gemfinder waits until the pocket stops changing. Every other ready
+      // count is published on this turn. A 30ms delay let a slower startup
+      // announce the broad "at least" total and then the gem total.
+      if (!spec.gem) {
+        commitCount();
+        return;
+      }
+      settleTimer = setTimeout(() => finishSettled(gen, 3), 80);
     });
   }
 

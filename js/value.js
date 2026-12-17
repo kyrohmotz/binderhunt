@@ -11,9 +11,16 @@
   const DAY = 86400000;
   const SPARK_CAP = 96;
 
-  function positive(value) {
+  function rawNumber(value) {
     const n = typeof value === "number" ? value : (value == null || value === "" ? NaN : Number(value));
-    return Number.isFinite(n) && n > 0 ? n : null;
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  /* A real price is at least one cent. $0.005 and $0.009 are not rounded
+     up to $0.01, and they never beat a printing that actually has a price. */
+  function positive(value) {
+    const n = rawNumber(value);
+    return n >= 0.01 ? n : null;
   }
 
   function dayTime(value) {
@@ -37,7 +44,7 @@
   }
 
   function cents(n) {
-    if (typeof n !== "number" || !Number.isFinite(n)) return null;
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0.01) return null;
     const rounded = Math.round(n * 100) / 100;
     return rounded >= 0.01 ? rounded : null;
   }
@@ -98,8 +105,11 @@
   function seriesFor(rec) {
     if (!rec || rec.missing || !Array.isArray(rec.history)) return null;
     const byVariant = new Map();
+    let sawSubcent = false;
     rec.history.forEach(row => {
       if (!row || typeof row !== "object") return;
+      const raw = rawNumber(row.m);
+      if (raw > 0 && raw < 0.01) sawSubcent = true;
       const price = positive(row.m);
       const t = dayTime(row.d);
       const variant = typeof row.v === "string" ? row.v : "";
@@ -131,7 +141,10 @@
         || (latest.value === best.latest.value && compact.length === best.points.length && variant < best.variant));
       if (better) best = { variant, points: compact, latest };
     });
-    return best;
+    if (best) return best;
+    // Only sub-cent rows. Stay priced-but-tiny so the total is not $0.01.
+    if (!sawSubcent) return null;
+    return { variant: "", points: [], latest: { t: 0, value: 0.004 } };
   }
 
   function windowMove(points, days, minLag, maxLag) {
@@ -183,12 +196,14 @@
   function sumLatest(rows) {
     let total = 0;
     let n = 0;
+    let tinyN = 0;
     rows.forEach(row => {
       if (!row.priced || !(row.latest > 0) || !Number.isFinite(row.latest)) return;
+      if (row.latest < 0.01) { tinyN++; return; }
       total += row.latest;
       n++;
     });
-    if (!n) return { total: null, priced: 0, tiny: false };
+    if (!n) return { total: null, priced: tinyN, tiny: tinyN > 0 };
     const rounded = cents(total);
     if (rounded == null) return { total: null, priced: n, tiny: true };
     return { total: rounded, priced: n, tiny: false };

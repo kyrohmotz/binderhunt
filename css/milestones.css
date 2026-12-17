@@ -1,0 +1,164 @@
+/* Collector milestones. Pastel paper, ink lines, the same Two Toads tokens
+   as the rest of the hunt. Badges are type and emoji, no extra images. */
+
+.milestone-shelf{
+  background:linear-gradient(180deg,#fff 0%,var(--butter,#F3EDC8) 100%);
+  border:2.5px solid var(--ink);
+  border-radius:22px;
+  padding:14px;
+  box-shadow:3px 3px 0 var(--ink);
+  min-width:0;
+  max-width:100%;
+  color:var(--ink);
+}
+.milestone-head{min-width:0}
+.milestone-kicker{
+  margin:0;
+  font-family:var(--label,Lato,Nunito,sans-serif);
+  font-style:italic;
+  font-weight:700;
+  font-size:12px;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:var(--ink);
+}
+.milestone-title{
+  margin:2px 0 0;
+  font-family:var(--display);
+  font-weight:800;
+  font-size:clamp(22px,6vw,28px);
+  line-height:1.15;
+  color:var(--ink);
+}
+.milestone-badges{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  list-style:none;
+  margin:12px 0 0;
+  padding:0 0 10px;
+  min-width:0;
+  border-bottom:8px solid var(--tan,#E9D5C0);
+  box-shadow:0 3px 0 var(--ink);
+  border-radius:0 0 10px 10px;
+}
+.milestone-badge{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  max-width:100%;
+  min-height:36px;
+  padding:4px 10px 4px 6px;
+  background:#fff;
+  color:var(--ink);
+  border:2px solid var(--ink);
+  border-radius:999px;
+  box-shadow:2px 2px 0 var(--ink);
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:13px;
+  line-height:1.2;
+}
+.milestone-emoji{flex:none;font-size:16px;line-height:1}
+.milestone-medal{flex:none;display:block}
+.milestone-name{min-width:0;overflow-wrap:anywhere}
+.milestone-empty,.milestone-done{
+  margin:12px 0 0;
+  color:var(--ink);
+  font-family:Nunito,sans-serif;
+  font-weight:700;
+  line-height:1.35;
+}
+.milestone-next{
+  margin-top:12px;
+  background:#fff;
+  color:var(--ink);
+  border:2px solid var(--ink);
+  border-radius:16px;
+  padding:10px 12px;
+  min-width:0;
+  max-width:100%;
+}
+.milestone-next-title{
+  margin:4px 0 0;
+  font-family:var(--display);
+  font-weight:700;
+  font-size:16px;
+  line-height:1.3;
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+.milestone-track{
+  height:14px;
+  margin-top:8px;
+  border:2px solid var(--ink);
+  border-radius:999px;
+  background:#fff;
+  overflow:hidden;
+}
+.milestone-track:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.milestone-fill{
+  display:block;
+  height:100%;
+  background:var(--green-deep,#737863);
+  width:0;
+  max-width:100%;
+}
+
+.milestone-toast{
+  position:fixed;
+  left:50%;
+  bottom:calc(78px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  z-index:74;
+  display:flex;
+  gap:10px;
+  align-items:center;
+  width:max-content;
+  max-width:min(92vw,420px);
+  background:var(--butter,#F3EDC8);
+  color:var(--ink);
+  border:2.5px solid var(--ink);
+  border-radius:18px;
+  padding:10px 14px;
+  box-shadow:3px 3px 0 var(--ink);
+  pointer-events:none;
+}
+.milestone-toast[hidden]{display:none !important}
+.milestone-toast-copy{min-width:0}
+.milestone-toast-copy b{
+  display:block;
+  font-family:var(--display);
+  font-weight:700;
+  font-size:16px;
+  line-height:1.2;
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+.milestone-toast-line{
+  display:block;
+  margin-top:2px;
+  font-family:Nunito,sans-serif;
+  font-weight:700;
+  font-size:13px;
+  line-height:1.3;
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+@media (min-width:1024px){
+  .milestone-toast{bottom:22px}
+}
+@media (prefers-reduced-motion:no-preference){
+  html:not(.reduce) .milestone-toast.is-on{animation:milestoneIn .35s ease}
+}
+@keyframes milestoneIn{
+  from{transform:translateX(-50%) translateY(10px)}
+  to{transform:translateX(-50%) translateY(0)}
+}
+@media (prefers-reduced-motion:reduce){
+  .milestone-toast,.milestone-badge,.milestone-fill{animation:none !important;transition:none !important}
+}
+html.reduce .milestone-toast,
+html.reduce .milestone-badge,
+html.reduce .milestone-fill{animation:none !important;transition:none !important}
