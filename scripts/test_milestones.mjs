@@ -29,9 +29,10 @@ assert.match(sw, /const VERSION = "bh-35"/);
 for (const file of ["js/milestones.js", "js/milestones-ui.js", "css/milestones.css"]) {
   assert.match(sw, new RegExp(file.replace(/[.]/g, "\\.")), file);
 }
-assert.match(html, /js\/milestones\.js/);
-assert.match(html, /js\/milestones-ui\.js/);
-assert.match(html, /css\/milestones\.css/);
+assert.match(app, /js\/milestones\.js/);
+assert.match(app, /js\/milestones-ui\.js/);
+assert.match(app, /css\/milestones\.css/);
+assert.equal(html.includes("js/milestones.js"), false, "milestones stay out of the first script list");
 assert.match(app, /noteMilestones/);
 assert.match(valueUi, /id="milestoneHost"/);
 assert.match(css, /prefers-reduced-motion:\s*reduce/);
@@ -383,4 +384,112 @@ assert.equal(byId(unknown, "value-25").known, false);
 assert.equal(byId(unknown, "value-25").earned, false);
 assert.equal(unknown.pending, true);
 
+const fullShelf = Milestones.evaluate(zeros({
+  ownedCount: 10,
+  valueTotal: 27.85,
+  setPct: 100,
+  setComplete: true,
+  dexOwned: 10
+}));
+const thinShelf = Milestones.evaluate({
+  wishCount: 12,
+  ownedCount: 10,
+  themedCount: 0,
+  streak: 0,
+  imported: false,
+  watchCount: 0
+});
+assert.equal(thinShelf.measures.value, null);
+assert.equal(thinShelf.measures.setPct, null);
+assert.equal(thinShelf.measures.dexOwned, null);
+const held = Milestones.keepShelf(fullShelf, thinShelf);
+assert.equal(held.measures.value, 27.85);
+assert.equal(held.measures.setComplete, true);
+assert.equal(held.measures.dexOwned, 10);
+assert.equal(byId(held, "value-25").earned, true);
+assert.equal(byId(held, "set-complete").earned, true);
+assert.equal(byId(held, "dex-10").earned, true);
+assert.equal(byId(held, "wish-10").earned, true);
+assert.match(Milestones.markup(held), /Worth \$25/);
+assert.doesNotMatch(app, /noteMilestonesLater|lite:\s*true/);
+
 console.log("milestones checks passed");
+
+const { spawn } = await import("node:child_process");
+const { existsSync } = await import("node:fs");
+const { setTimeout: sleep } = await import("node:timers/promises");
+const PORT = 8911;
+const vendor = "/tmp/binderhunt-playwright";
+if (!existsSync(vendor + "/node_modules/playwright-core/package.json")) {
+  const install = spawnSync("npm", ["install", "--prefix", vendor, "playwright-core"], { stdio: "inherit" });
+  if (install.status) process.exit(install.status || 1);
+}
+const pwRequire = createRequire(vendor + "/node_modules/playwright-core/package.json");
+const { chromium } = pwRequire("playwright-core");
+const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1"], { cwd: root, stdio: "ignore" });
+for (let i = 0; i < 50; i++) {
+  try {
+    const res = await fetch("http://127.0.0.1:" + PORT + "/index.html", { signal: AbortSignal.timeout(500) });
+    if (res.ok) break;
+  } catch (e) {}
+  await sleep(100);
+  if (i === 49) {
+    server.kill();
+    throw new Error("milestone page did not start");
+  }
+}
+const names = ["Bulbasaur", "Ivysaur", "Venusaur", "Charmander", "Charmeleon", "Charizard", "Squirtle", "Wartortle", "Blastoise", "Pikachu"];
+const ids = names.map((name, index) => "tinyset-" + (index + 1));
+const boot = `(() => {
+  localStorage.setItem("bh.onboard.v1", JSON.stringify({done:true, skipped:true}));
+  localStorage.setItem("bh.settings.v1", JSON.stringify({sound:false, haptics:false, reduce:"on", currency:"USD"}));
+  localStorage.setItem("bh.filters.v3", JSON.stringify({set:"", rarities:[], era:"", type:"", names:[], min:null, max:null, pricePreset:"", graded:false}));
+  localStorage.setItem("bh.binders.v1", JSON.stringify({discoveryId:"", binders:[]}));
+  localStorage.setItem("binderhuntWish", "[]");
+  localStorage.setItem("bh.owned.v1", JSON.stringify({v:1, ids:${JSON.stringify(ids)}, sets:{}, celebrated:[], seeded:true}));
+  localStorage.setItem("bh.daily.v1", JSON.stringify({v:1, current:0, best:0, lastPlayed:"", days:{}}));
+})();`;
+const browser = await chromium.launch({
+  executablePath: "/usr/local/bin/google-chrome",
+  headless: true,
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(25000);
+  await page.addInitScript(boot);
+  await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => typeof showTab === "function" && window.BinderMilestonesUI && typeof scrydex !== "undefined" && scrydex.ready);
+  await page.evaluate((species) => {
+    const prompt = document.getElementById("dropPrompt");
+    if (prompt) prompt.hidden = true;
+    const onboard = document.getElementById("onboard");
+    if (onboard) onboard.hidden = true;
+    const shell = document.getElementById("shell");
+    if (shell) shell.removeAttribute("inert");
+    if (!scrydex.cards) scrydex.cards = {};
+    species.forEach((name, index) => {
+      scrydex.cards["tinyset-" + (index + 1)] = {
+        name: name,
+        history: [{ d: "2026/10/01", v: "normal", m: 2.785 }]
+      };
+    });
+    scrydex.ready = true;
+    showTab("value");
+  }, names);
+  await page.waitForFunction(() => {
+    const host = document.getElementById("milestoneHost");
+    return host && host.innerText.includes("Worth $25");
+  });
+  await page.evaluate(() => { applyScrydex(); });
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+  const shelf = await page.evaluate(() => document.getElementById("milestoneHost").innerText);
+  assert.match(shelf, /Worth \$25/);
+  assert.match(shelf, /Set complete|Set 25%/);
+  assert.match(shelf, /10 species/);
+  assert.doesNotMatch(shelf, /Your shelf is clear/);
+  console.log("value shelf survives applyScrydex");
+} finally {
+  await browser.close().catch(() => {});
+  server.kill();
+}

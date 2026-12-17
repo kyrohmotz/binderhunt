@@ -587,6 +587,49 @@
     return pool[0];
   }
 
+  /* A later pass that has not seen the price cache yet must not wipe
+     trophies the shelf already counted from that cache. Wish, owned,
+     binders, streak, import, and watches still come from the new pass. */
+  function keepShelf(previous, next) {
+    if (!next) return previous || null;
+    if (!previous || !previous.measures || !next.measures) return next;
+    const prev = previous.measures;
+    const now = next.measures;
+    const keep = new Set();
+    if (prev.value != null && now.value == null) keep.add("value");
+    if (prev.setPct != null && now.setPct == null) keep.add("set");
+    if (prev.dexOwned != null && now.dexOwned == null) {
+      keep.add("dex");
+      keep.add("dexpct");
+    }
+    if (!keep.size) return next;
+    const items = [];
+    next.items.forEach(item => {
+      if (!keep.has(item.group)) items.push(item);
+    });
+    previous.items.forEach(item => {
+      if (keep.has(item.group)) items.push(item);
+    });
+    items.sort((a, b) => a.order - b.order);
+    const measures = {
+      wish: now.wish,
+      owned: now.owned,
+      themed: now.themed,
+      setPct: keep.has("set") ? prev.setPct : now.setPct,
+      setComplete: keep.has("set") ? prev.setComplete : now.setComplete,
+      dexOwned: keep.has("dex") ? prev.dexOwned : now.dexOwned,
+      dexTotal: keep.has("dex") ? prev.dexTotal : now.dexTotal,
+      dexMarks: keep.has("dex") ? prev.dexMarks : now.dexMarks,
+      streak: now.streak,
+      value: keep.has("value") ? prev.value : now.value,
+      imported: now.imported,
+      watches: now.watches
+    };
+    const earned = items.filter(item => item.known && item.earned);
+    const pending = measures.setPct == null || measures.dexOwned == null || measures.value == null;
+    return { items: items, earned: earned, next: pickNext(items), measures: measures, pending: pending };
+  }
+
   function readState(storage) {
     const invalid = { ok: false, state: { v: 1, boot: blankBoot(), seen: [] } };
     if (!storage || typeof storage.getItem !== "function") return invalid;
@@ -727,6 +770,7 @@
     finitePrice: finitePrice,
     sumPrices: sumPrices,
     evaluate: evaluate,
+    keepShelf: keepShelf,
     reconcile: reconcile,
     readState: readState,
     readSnapshot: readSnapshot,

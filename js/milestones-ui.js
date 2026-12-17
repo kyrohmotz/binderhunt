@@ -135,6 +135,8 @@
     pump();
   }
 
+  let shown = null;
+
   function sync(opts) {
     if (!window.BinderMilestones) return null;
     let model = null;
@@ -146,7 +148,11 @@
     } catch (e) {
       return null;
     }
-    paint(model);
+    // A storage-only pass must not paint over trophies that came from the catalog.
+    if (!(opts && opts.lite)) {
+      shown = BinderMilestones.keepShelf(shown, model);
+      paint(shown);
+    }
     (result.celebrate || []).forEach(enqueue);
     return result;
   }
@@ -159,7 +165,8 @@
 
   function boot() {
     ensureCss();
-    try { sync(); } catch (e) {}
+    // Storage only. Scanning the price cache here delays the hunt's match count.
+    try { sync({ lite: true }); } catch (e) {}
   }
 
   window.BinderMilestonesUI = { mount: mount, sync: sync };
