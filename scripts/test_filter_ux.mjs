@@ -48,11 +48,59 @@ assert.notEqual(svOnly.text, "8 cards match");
 assert.ok(Number(svOnly.text.replace(/,/g, "").match(/\d+/)[0]) >= 230);
 const tightCombo = ux.presentCount(
   { set: "sv03", type: "Fire", rarities: ["Rare"], pricePreset: "under10" },
-  { passes: 0, unchecked: 12, setSize: 230 }
+  { passes: 0, unchecked: 12, setSize: 230, setName: "Obsidian Flames" }
 );
 assert.equal(tightCombo.exact, false);
-assert.equal(tightCombo.text, ux.NONE_YET);
-assert.doesNotMatch(tightCombo.text, /0 cards match|No cards match/);
+assert.equal(tightCombo.text, "Searching 230 Obsidian Flames cards for matches.");
+assert.doesNotMatch(tightCombo.text, /At least|None in saved cards yet|0 cards match|No cards match/);
+const pricedSubset = ux.presentCount(
+  { set: "sv03", pricePreset: "under10" },
+  { passes: 3, unchecked: 0, setSize: 230, setName: "Obsidian Flames" }
+);
+assert.equal(pricedSubset.exact, false);
+assert.equal(pricedSubset.text, "Searching 230 Obsidian Flames cards for matches.");
+assert.doesNotMatch(pricedSubset.text, /At least|None in saved|\b3\b/);
+const rareSubset = ux.presentCount(
+  { set: "sv03", rarities: ["Rare"] },
+  { passes: 0, setSize: 230, setName: "Obsidian Flames" }
+);
+assert.equal(rareSubset.text, "Searching 230 Obsidian Flames cards for matches.");
+const unnamedSet = ux.presentCount({ set: "sv03", type: "Fire" }, { passes: 8, setSize: 230 });
+assert.equal(unnamedSet.text, "Searching 230 cards in this set for matches.");
+const oneCardSet = ux.presentCount({ set: "sv03", type: "Fire" }, { setSize: 1, setName: "Obsidian Flames" });
+assert.equal(oneCardSet.text, "Searching 1 Obsidian Flames card for matches.");
+const decided = ux.presentCount(
+  { set: "sv03", type: "Fire" },
+  { exactCount: 41, setSize: 230, setName: "Obsidian Flames", passes: 3 }
+);
+assert.equal(decided.exact, true);
+assert.equal(decided.text, "41 cards match");
+const eraClash = ux.presentCount(
+  { set: "sv03", type: "Fire", era: "WOTC" },
+  { eraOk: false, setSize: 230, setName: "Obsidian Flames", passes: 4 }
+);
+assert.equal(eraClash.exact, true);
+assert.equal(eraClash.text, "0 cards match");
+const partialPrices = [
+  { id: "sv03-1", name: "A", setId: "sv03", rarity: "Rare", types: ["Fire"], price: 4 },
+  { id: "sv03-2", name: "B", setId: "sv03", rarity: "Common", types: ["Grass"], price: null }
+];
+assert.equal(ux.comboExact({ set: "sv03", pricePreset: "under10" }, partialPrices), null);
+const missingType = [
+  { id: "sv03-1", name: "A", setId: "sv03", rarity: "Rare", types: ["Fire"], price: 4 },
+  { id: "sv03-2", name: "B", setId: "sv03", rarity: "Common", types: null, price: 8 }
+];
+assert.equal(ux.comboExact({ set: "sv03", type: "Fire" }, missingType), null, "a card with no type blocks an exact type count");
+assert.equal(ux.comboExact({ set: "sv03", rarities: ["Rare"] }, missingType), 1);
+const priced = partialPrices.map(card => Object.assign({}, card, { price: card.price == null ? 12 : card.price }));
+assert.equal(ux.comboExact({ set: "sv03", pricePreset: "under10" }, priced), 1);
+const named = [
+  { id: "sv03-1", name: "Charmander", setId: "sv03", rarity: null, types: null, price: null },
+  { id: "sv03-2", name: "Squirtle", setId: "sv03", rarity: null, types: null, price: null }
+];
+assert.equal(ux.comboExact({ set: "sv03", names: ["Charmander"] }, named), 1);
+assert.equal(ux.comboExact({ set: "sv03", type: "Fire" }, named), null);
+assert.equal(ux.comboExact({ set: "sv03", rarities: ["Rare"] }, named), null);
 const unknownCopy = ux.presentCount({ type: "Fire" }, { passes: 0, unchecked: 1 });
 assert.equal(unknownCopy.exact, false);
 assert.equal(unknownCopy.text, ux.NONE_YET, "an unknown type is not announced as zero matches");
@@ -288,7 +336,7 @@ const opened = await page.evaluate(() => ({
   chips: !!document.getElementById("activeChips"),
   reset: (document.getElementById("resetFilters") || {}).id || ""
 }));
-note(opened.hidden === false && /cards match|card matches|matches so far|None in saved cards yet/.test(opened.text), "match count is visible before the sheet closes", opened.text);
+note(opened.hidden === false && /cards match|card matches|matches so far|for matches|None in saved cards yet/.test(opened.text), "match count is visible before the sheet closes", opened.text);
 note(opened.live === "polite", "match count is an aria-live region", opened.live);
 note(opened.chips && opened.reset === "resetFilters", "chips and the Clear control are already on the deck");
 const beforeCount = opened.text;
@@ -482,27 +530,72 @@ const sv03 = await page.evaluate(() => {
 note(sv03.hunt >= 200 && sv03.n !== 8 && sv03.n >= sv03.hunt && /cards match/.test(sv03.text), "sv03 count is the hunt size, not the saved 8", JSON.stringify(sv03));
 await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-390.png" });
 
-await page.locator("#filterBody [data-type='Fire']").click();
-await page.locator("#filterBody [data-rarity='Rare']").click();
+await page.evaluate(() => {
+  window.__countLog = [];
+  const node = document.getElementById("filterMatchText");
+  window.__countObs = new MutationObserver(() => { window.__countLog.push(node.textContent || ""); });
+  window.__countObs.observe(node, { characterData: true, subtree: true, childList: true });
+});
 await page.locator("#filterBody [data-preset='under10']").click();
 await page.waitForFunction(prev => {
-  const node = document.getElementById("filterMatch");
   const text = (document.getElementById("filterMatchText") || {}).textContent || "";
-  return filters.type === "Fire" && filters.set === "sv03" && filters.pricePreset === "under10" && filters.rarities.indexOf("Rare") !== -1 && node && !node.hidden && text !== prev && text.length > 8;
+  return filters.set === "sv03" && filters.pricePreset === "under10" && /Searching /.test(text) && text !== prev;
 }, sv03.text);
-const combo = await page.evaluate(() => {
+await sleep(500);
+const under = await page.evaluate(hunt => {
+  const text = document.getElementById("filterMatchText").textContent || "";
+  const set = (meta.sets || []).find(item => item && item.id === "sv03");
+  const name = set && set.name || "";
+  const expected = "Searching " + hunt.toLocaleString("en-US") + " " + name + " cards for matches.";
+  const log = window.__countLog.slice();
+  if (window.__countObs) window.__countObs.disconnect();
+  return {
+    text,
+    expected,
+    log,
+    name,
+    live: document.getElementById("filterMatch").getAttribute("aria-live"),
+    hidden: document.getElementById("filterMatch").hidden
+  };
+}, sv03.n);
+note(under.hidden === false && under.live === "polite" && under.name === "Obsidian Flames" && under.text === under.expected, "Obsidian Flames plus under $10 searches the set", JSON.stringify(under));
+note(!under.log.some(line => /At least|None in saved cards yet|\b0 cards match\b/.test(line)) && !/At least|None in saved cards yet|\b0 cards match\b/.test(under.text), "under $10 does not quote the saved subset", JSON.stringify(under.log));
+await page.locator("#filterBody [data-preset='']").click();
+await page.waitForFunction(() => filters.pricePreset === "" && /cards match/.test((document.getElementById("filterMatchText") || {}).textContent || ""));
+await page.locator("#filterBody [data-rarity='Rare']").click();
+await page.waitForFunction(expected => {
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return filters.rarities.indexOf("Rare") !== -1 && text === expected;
+}, under.expected);
+const rareOnly = await page.evaluate(() => document.getElementById("filterMatchText").textContent || "");
+note(rareOnly === under.expected && !/None in saved cards yet|At least|0 cards match/.test(rareOnly), "Obsidian Flames plus Rare searches the set", rareOnly);
+await page.locator("#filterBody [data-rarity='Rare']").click();
+await page.waitForFunction(() => filters.rarities.indexOf("Rare") === -1 && /cards match/.test((document.getElementById("filterMatchText") || {}).textContent || ""));
+await page.locator("#filterBody [data-type='Fire']").click();
+await page.waitForFunction(expected => filters.type === "Fire" && (document.getElementById("filterMatchText") || {}).textContent === expected, under.expected);
+const fireOnly = await page.evaluate(() => document.getElementById("filterMatchText").textContent || "");
+note(fireOnly === under.expected && !/None in saved cards yet|At least|0 cards match/.test(fireOnly), "Obsidian Flames plus Fire searches the set", fireOnly);
+await page.locator("#filterBody [data-rarity='Rare']").click();
+await page.locator("#filterBody [data-preset='under10']").click();
+await page.waitForFunction(() => filters.type === "Fire" && filters.set === "sv03" && filters.pricePreset === "under10" && filters.rarities.indexOf("Rare") !== -1);
+await sleep(400);
+const combo = await page.evaluate(expected => {
   const text = (document.getElementById("filterMatchText").textContent || "");
   const deck = document.getElementById("deck");
   return {
     text,
+    expected,
+    savedClaim: /At least|None in saved cards yet/.test(text),
     definitive: /\b0 cards match\b/.test(text) || /No cards match/.test(text),
     loosen: !!document.getElementById("widenDeck"),
     huntEnd: deck ? deck.dataset.huntEnd || "" : "",
-    streamDone: typeof streamDone !== "undefined" && streamDone === true
+    streamDone: typeof streamDone !== "undefined" && streamDone === true,
+    live: document.getElementById("filterMatch").getAttribute("aria-live")
   };
-});
-note(!combo.definitive && /None in saved cards yet|At least \d/.test(combo.text), "Fire + Rare + under $10 + sv03 is not a definitive zero", combo.text);
+}, under.expected);
+note(combo.text === combo.expected && !combo.savedClaim && !combo.definitive && combo.live === "polite", "Fire + Rare + under $10 + sv03 searches the set", JSON.stringify(combo));
 note(!combo.loosen || (combo.streamDone && combo.huntEnd === "none"), "Loosen waits until the hunt has nothing left", JSON.stringify(combo));
+await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-search-390.png" });
 
 const unknownLive = await page.evaluate(() => {
   const sample = [{ id: "sv03-9", name: "Hidden", setId: "sv03", rarity: "Rare", types: null, price: 1, artist: null, graded: null }];
@@ -579,6 +672,27 @@ const deskSv = await page.evaluate(() => {
 });
 note(deskSv.overflow && deskSv.cardInside && deskSv.matchVisible, "1440x900 still shows the honest set count", JSON.stringify(deskSv));
 await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-1440.png" });
+await page.locator("#filterBody [data-type='Fire']").click();
+await page.waitForFunction(() => filters.type === "Fire" && /Searching /.test((document.getElementById("filterMatchText") || {}).textContent || ""));
+const deskSearch = await page.evaluate(() => {
+  const card = document.querySelector("#filterSheet .sheet-card");
+  const match = document.getElementById("filterMatch");
+  const box = el => el.getBoundingClientRect();
+  const cr = box(card);
+  const mr = box(match);
+  const doc = document.documentElement;
+  const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+  return {
+    overflow: doc.scrollWidth <= doc.clientWidth + 1,
+    cardInside: cr.left >= -1 && cr.right <= window.innerWidth + 1 && cr.top >= -1 && cr.bottom <= window.innerHeight + 1,
+    matchVisible: mr.width > 8 && mr.height > 8 && mr.top >= -1 && mr.bottom <= window.innerHeight + 1 && mr.left >= cr.left - 1 && mr.right <= cr.right + 1,
+    text,
+    savedClaim: /At least|None in saved cards yet|\b0 cards match\b/.test(text),
+    live: match.getAttribute("aria-live")
+  };
+});
+note(deskSearch.overflow && deskSearch.cardInside && deskSearch.matchVisible && /^Searching \d[\d,]* Obsidian Flames cards for matches\.$/.test(deskSearch.text) && !deskSearch.savedClaim && deskSearch.live === "polite", "1440x900 set plus type searches the set", JSON.stringify(deskSearch));
+await page.screenshot({ path: "/opt/cursor/artifacts/filter-ux-search-1440.png" });
 
 const junk = await page.evaluate(() => {
   const text = document.body.innerText || "";

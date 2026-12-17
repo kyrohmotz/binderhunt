@@ -1,9 +1,12 @@
 /* Filter sheet extras for the swipe deck.
    Live match count, saved presets (bh.filterpresets.v1), and a zero-match
    state that names the tightest filter. The count uses data already in
-   the page: the catalog set size from the sets list the hunt loads, or a
-   lower bound from cards saved in this browser. It does not call Scrydex
-   and does not write bh.filters.v3 except by asking the hunt to apply a preset.
+   the page: the catalog set size from the sets list the hunt loads, an
+   exact tally when those loaded cards already have every field the
+   filters need, or a lower bound from cards saved in this browser. A set
+   plus another filter, when that tally is not exact, names the set size
+   and says the hunt is searching it. It does not call Scrydex and does
+   not write bh.filters.v3 except by asking the hunt to apply a preset.
    Loaded as a classic script (window.BinderFilterUx) and as CommonJS. */
 (function (root, factory) {
   const api = factory();
@@ -345,9 +348,68 @@
     return !!(spec.type || spec.artist || (spec.names && spec.names.length) || (spec.rarities && spec.rarities.length) || spec.graded || spec.gem || spec.pricePreset || spec.min != null || spec.max != null);
   }
 
+  function priceActive(spec) {
+    return !!(spec.pricePreset || spec.min != null || spec.max != null);
+  }
+
+  function knownRarity(value) {
+    const text = typeof value === "string" ? cleanText(value, 60) : "";
+    if (!text || text === "—" || text === "-" || text.toLowerCase() === "unknown") return "";
+    return text;
+  }
+
+  /* A missing price, type, or rarity is not a decided miss. The hunt can
+     still learn it while dealing. */
+  function canDecide(card, spec) {
+    if (!card || !card.id) return false;
+    if (spec.type) {
+      const types = Array.isArray(card.types) ? card.types.filter(type => typeof type === "string" && type.trim()) : [];
+      if (!types.length) return false;
+    }
+    if (spec.artist && typeof card.artist !== "string") return false;
+    if ((spec.rarities || []).length && !knownRarity(card.rarity)) return false;
+    if (spec.graded && typeof card.graded !== "boolean") return false;
+    if (priceActive(spec) && positive(card.price) == null) return false;
+    if ((spec.names || []).length && !cleanText(card.name, 80)) return false;
+    return true;
+  }
+
+  /* Null when the list is not a complete, decided set. Otherwise the
+     exact number of cards that pass. */
+  function comboExact(filters, cards, ctx) {
+    const spec = sanitizeFilters(filters);
+    if (!spec.set || !blocksSetTotal(spec)) return null;
+    const list = Array.isArray(cards) ? cards : [];
+    if (!list.length) return null;
+    for (let i = 0; i < list.length; i++) {
+      if (!canDecide(list[i], spec)) return null;
+    }
+    const counted = countCards(list, spec, ctx || { closed: true });
+    if (counted.unchecked) return null;
+    return counted.passes;
+  }
+
+  function setSizeOf(facts) {
+    const size = facts && facts.setSize;
+    if (typeof size === "number" && Number.isFinite(size) && size > 0) return Math.floor(size);
+    return 0;
+  }
+
+  function searchingLabel(size, name, id) {
+    const n = Math.max(0, Math.floor(size));
+    const count = grouped(n);
+    const noun = n === 1 ? "card" : "cards";
+    const title = cleanText(name, 80);
+    const idText = cleanText(id, 40);
+    if (title && title !== idText) return "Searching " + count + " " + title + " " + noun + " for matches.";
+    return "Searching " + count + " " + noun + " in this set for matches.";
+  }
+
   /* Exact when the number cannot be smaller than the hunt's deal.
-     Otherwise a lower bound, and a local zero is never phrased as "no cards".
-     A type we have not stored is not a miss: it stays out of `passes`. */
+     A set plus any other filter keeps that set's size: exact when the
+     loaded cards already decide it, otherwise a search line. That line
+     never quotes the saved subset. Without a set, a local zero stays
+     "none saved yet" and is never phrased as "no cards". */
   function presentCount(filters, info) {
     const spec = sanitizeFilters(filters);
     const facts = info || {};
@@ -357,8 +419,18 @@
     }
     if (spec.set && !blocksSetTotal(spec)) {
       if (facts.eraOk === false || facts.exactEmpty) return { counting: false, exact: true, text: matchLabel(0) };
-      const size = typeof facts.setSize === "number" && Number.isFinite(facts.setSize) && facts.setSize > 0 ? Math.floor(facts.setSize) : 0;
+      const size = setSizeOf(facts);
       if (size > 0) return { counting: false, exact: true, text: matchLabel(Math.max(size, Math.floor(facts.passes || 0))) };
+    }
+    if (spec.set && blocksSetTotal(spec)) {
+      if (facts.eraOk === false || facts.exactEmpty) return { counting: false, exact: true, text: matchLabel(0) };
+      if (typeof facts.exactCount === "number" && Number.isFinite(facts.exactCount) && facts.exactCount >= 0) {
+        return { counting: false, exact: true, text: matchLabel(Math.floor(facts.exactCount)) };
+      }
+      const size = setSizeOf(facts);
+      if (size > 0) return { counting: false, exact: false, text: searchingLabel(size, facts.setName, spec.set) };
+      if (facts.failed) return { counting: false, exact: false, text: "The saved list didn't load." };
+      return { counting: false, exact: false, text: "Searching this set for matches." };
     }
     if (facts.failed) return { counting: false, exact: false, text: "The saved list didn't load." };
     const passes = typeof facts.passes === "number" && Number.isFinite(facts.passes) && facts.passes > 0 ? Math.floor(facts.passes) : 0;
@@ -663,8 +735,128 @@
     };
   }
 
+  function setDisplayName(setId) {
+    let name = "";
+    if (typeof setName === "function") {
+      try { name = setName(setId) || ""; } catch (e) { name = ""; }
+    }
+    if ((!name || name === setId) && typeof meta !== "undefined" && meta && Array.isArray(meta.sets)) {
+      const set = meta.sets.find(item => item && item.id === setId);
+      if (set && set.name) name = set.name;
+    }
+    name = cleanText(name, 80);
+    if (!name || name === setId) return "";
+    return name;
+  }
+
+  function overlayCard(card, extra, opts) {
+    if (!extra || typeof extra !== "object") return card;
+    const allowPrice = !opts || opts.price !== false;
+    const name = cleanText(extra.name, 80);
+    if (name) card.name = name;
+    const rarity = knownRarity(extra.rarity);
+    if (rarity) card.rarity = rarity;
+    if (Array.isArray(extra.types) && extra.types.some(type => typeof type === "string" && type.trim())) {
+      card.types = extra.types.filter(type => typeof type === "string" && type.trim()).map(type => type.trim());
+    }
+    if (allowPrice) {
+      let price = null;
+      if (typeof usdOf === "function") {
+        try { price = positive(usdOf(extra)); } catch (e) { price = null; }
+      }
+      if (price == null) price = positive(extra.price);
+      if (price != null) card.price = price;
+    }
+    if (typeof extra.artist === "string") card.artist = cleanText(extra.artist, 80);
+    if (typeof extra.graded === "boolean") card.graded = extra.graded;
+    return card;
+  }
+
+  function applySavedGrade(card) {
+    if (!card || typeof scrydex === "undefined" || !scrydex || !scrydex.ready || !scrydex.cards) return;
+    const rec = scrydex.cards[card.id];
+    if (!rec || typeof rec !== "object" || rec.missing || !Array.isArray(rec.graded)) card.graded = false;
+    else card.graded = rec.graded.length > 0;
+  }
+
+  /* The set list the hunt has already cached, with prices and traits from
+     cards this page has already read. Null when that list is not in memory.
+     Reading it does not fetch. */
+  function loadedSetCards(setId) {
+    if (!setId || typeof setLists === "undefined" || !setLists || typeof setLists.has !== "function" || !setLists.has(setId)) return null;
+    const bag = setLists.get(setId) || {};
+    const raw = Array.isArray(bag.cards) ? bag.cards : [];
+    const censusById = new Map();
+    (censusCards || []).forEach(card => { if (card && card.id) censusById.set(card.id, card); });
+    const out = [];
+    raw.forEach(row => {
+      if (!row || !row.id || !row.image) return;
+      const setKey = String(row.id).split("-")[0];
+      if (typeof isPocketId === "function" && isPocketId(setKey)) return;
+      if (typeof isDigital === "function" && isDigital(row)) return;
+      const card = blankCard();
+      card.id = row.id;
+      card.setId = setId;
+      overlayCard(card, row, { price: false });
+      // Saved seed prices are a subset. The hunt prices a card when it deals
+      // it, so only a card already hydrated on this page can decide a price.
+      overlayCard(card, censusById.get(row.id), { price: false });
+      if (typeof cardCache !== "undefined" && cardCache && typeof cardCache.get === "function" && cardCache.has(row.id)) {
+        overlayCard(card, cardCache.get(row.id));
+      }
+      applySavedGrade(card);
+      out.push(card);
+    });
+    return out.length ? out : null;
+  }
+
+  /* Illustrator hunts deal only the priced shelf already in memory. */
+  function exactArtistCombo(spec) {
+    if (!spec.artist || (spec.names || []).length || spec.type || (spec.rarities || []).length || spec.graded) return null;
+    if (typeof browseReady !== "undefined" && !browseReady) return null;
+    const rows = artistPoolCards();
+    if (!rows) return null;
+    if (!rows.length) return 0;
+    return comboExact(spec, rows, contextFor(true, false));
+  }
+
+  function exactComboCount(spec) {
+    if (!eraAllows(spec.set, spec.era)) return 0;
+    const artistCount = exactArtistCombo(spec);
+    if (artistCount != null) return artistCount;
+    if (spec.artist && !(spec.names || []).length) return null;
+    const walked = walkedSetCount(spec.set);
+    const cards = loadedSetCards(spec.set);
+    if (!cards || walked == null || cards.length !== walked) return null;
+    return comboExact(spec, cards, contextFor(true, false));
+  }
+
+  function comboPending(spec) {
+    if (!spec.set || spec.gem || !blocksSetTotal(spec)) return false;
+    if (walkedSetCount(spec.set) != null) return false;
+    if (catalogSetSize(spec.set) > 0) return false;
+    if (setImageless(spec.set)) return false;
+    return typeof meta === "undefined" || !meta || !meta.ready;
+  }
+
+  function comboSheetFacts(spec) {
+    const walked = walkedSetCount(spec.set);
+    const size = Math.max(catalogSetSize(spec.set), walked == null ? 0 : walked);
+    const name = setDisplayName(spec.set);
+    if (!(size > 0) && walked == null && !setImageless(spec.set) && (typeof meta === "undefined" || !meta || !meta.ready)) {
+      return { pending: true };
+    }
+    if (!eraAllows(spec.set, spec.era)) return { eraOk: false, setSize: 0, setName: name, passes: 0 };
+    if (setImageless(spec.set) || walked === 0) return { exactEmpty: true, setSize: 0, setName: name, eraOk: true };
+    const exactCount = exactComboCount(spec);
+    if (exactCount != null) return { exactCount: exactCount, setSize: size, setName: name, eraOk: true };
+    if (size > 0) return { setSize: size, setName: name, eraOk: true, passes: 0 };
+    return { setName: name, eraOk: true, passes: 0 };
+  }
+
   /* Sheet copy. Unknown types stay unchecked (closed is false) so a missing
-     local type is not treated as a miss. Gemfinder uses the hunt's own pocket. */
+     local type is not treated as a miss. Gemfinder uses the hunt's own pocket.
+     A set plus another filter uses the set size, not the saved subset. */
   function sheetFacts() {
     const spec = liveFilters();
     if (spec.gem) {
@@ -676,6 +868,7 @@
       }
       return { gemCount: gemCount };
     }
+    if (spec.set && blocksSetTotal(spec)) return comboSheetFacts(spec);
     const honest = honestSetFacts(spec);
     if (honest) return honest;
     if (!censusReady) return { pending: true };
@@ -768,10 +961,14 @@
     const gen = ++settleGen;
     clearTimeout(settleTimer);
     const spec = liveFilters();
+    if (spec.set && blocksSetTotal(spec) && !spec.gem && !comboPending(spec)) {
+      commitCount();
+      return;
+    }
     const pending = [];
     const honest = honestSetFacts(spec);
     const gemWait = !!(spec.gem && (typeof gemCatalog === "undefined" || !Array.isArray(gemCatalog)) && typeof loadGemCatalog === "function");
-    const setWait = !!(honest && honest.pending);
+    const setWait = !!(honest && honest.pending) || comboPending(spec);
     const haveExact = !!(honest && !honest.pending);
     const censusWait = !spec.gem && !haveExact && !setWait && !censusReady;
     if (gemWait || setWait || censusWait) showCounting();
@@ -1064,6 +1261,7 @@ function refineZero(deck, report) {
     matchLabel: matchLabel,
     lowerLabel: lowerLabel,
     presentCount: presentCount,
+    comboExact: comboExact,
     NONE_YET: NONE_YET,
     mostRestrictive: mostRestrictive,
     emptyCopy: emptyCopy,
