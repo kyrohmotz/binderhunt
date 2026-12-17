@@ -1,8 +1,9 @@
 /* Set market summary and card sort from prices already saved in this repo.
    Loaded as a classic script (window.BinderSetMarket) and as CommonJS.
-   A price is the headline raw market from js/raw-price.js: the cheapest
-   latest standard printing. Oddball rows count only when the card has
-   no standard printing. Graded rows are ignored. Zero, NaN, and anything
+   A price is the headline raw market from js/raw-price.js: the common
+   standard printing, or a premium printing when that is all the card
+   has. Oddball rows count only when the card has no standard printing.
+   Graded rows are ignored. Zero, NaN, and anything
    under one cent are unpriced.
    The page stores the sort in bh.setsort.v1 and does not write any other key. */
 (function (root, factory) {

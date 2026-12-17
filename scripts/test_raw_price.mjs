@@ -26,7 +26,7 @@ const cards = JSON.parse(readFileSync(resolve(root, "data/scrydex.json"), "utf8"
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-33"/);
+assert.match(sw, /const VERSION = "bh-34"/);
 assert.match(sw, /"js\/raw-price\.js"/);
 assert.match(html, /js\/raw-price\.js/);
 assert.doesNotMatch(readFileSync(resolve(root, "js/raw-price.js"), "utf8"), /api\.scrydex\.com|tcgdex\.net/);
@@ -83,10 +83,15 @@ const charizard = cards["base1-4"];
 const zardRows = Raw.variantLatest(charizard);
 const zardMetal = zardRows.find(row => row.variant === "metal");
 const zardJumbo = zardRows.find(row => row.variant === "jumbo");
+const zardUnlimited = zardRows.find(row => row.variant === "unlimitedHolofoil");
+const zardShadow = zardRows.find(row => row.variant === "firstEditionShadowlessHolofoil");
 const zard = assertSamePrice("base1-4");
-assert.ok(zardMetal && zardJumbo, "base1-4 still has metal and jumbo rows");
-assert.equal(zard.variant, cheapestStandard(charizard).variant);
-assert.equal(zard.price, cheapestStandard(charizard).price);
+assert.ok(zardMetal && zardJumbo && zardUnlimited && zardShadow, "base1-4 still has metal, jumbo, unlimited, and 1st edition shadowless rows");
+assert.equal(zard.variant, "unlimitedHolofoil");
+assert.equal(zard.price, zardUnlimited.price);
+assert.ok(zardShadow.price <= zardUnlimited.price, "the cheap 1st edition shadowless row stays below unlimited");
+assert.notEqual(zard.variant, cheapestStandard(charizard).variant);
+assert.notEqual(zard.price, zardShadow.price);
 assert.notEqual(zard.variant, "metal");
 assert.notEqual(zard.variant, "jumbo");
 assert.equal(zard.oddball, false);
@@ -132,6 +137,34 @@ assert.equal(Raw.headline({ graded: [{ market: 99 }], history: [{ d: "2026/10/01
 assert.equal(Raw.headline({ history: [{ d: "2026/10/01", v: "jumbo", m: 4 }, { d: "2026/10/02", v: "metal", m: 9 }] }).variant, "jumbo");
 assert.equal(Raw.headline({ history: [{ d: "2026/10/01", v: "jumbo", m: 4 }, { d: "2026/10/02", v: "metal", m: 9 }] }).price, 4);
 
+const guarded = Raw.headline({
+  history: [
+    { d: "2026/12/01", v: "unlimitedHolofoil", m: 100 },
+    { d: "2026/12/01", v: "firstEditionShadowlessHolofoil", m: 40 },
+    { d: "2026/12/01", v: "firstEditionHolofoil", m: 100 },
+    { d: "2026/12/01", v: "reverseHolofoil", m: 10 },
+    { d: "2026/12/01", v: "jumbo", m: 40 }
+  ]
+});
+assert.equal(guarded.variant, "unlimitedHolofoil");
+assert.equal(guarded.price, 100);
+assert.equal(guarded.tag, "");
+assert.equal(Raw.headlineBeats(
+  { variant: "firstEditionHolofoil", latest: 80, points: 9 },
+  { variant: "holofoil", latest: 80, points: 1 }
+), false);
+assert.equal(Raw.headlineBeats(
+  { variant: "holofoil", latest: 80, points: 1 },
+  { variant: "firstEditionHolofoil", latest: 80, points: 9 }
+), true);
+assert.equal(Raw.headlineBeats(
+  { variant: "unlimitedShadowlessHolofoil", latest: 1.29, points: 4 },
+  { variant: "unlimitedHolofoil", latest: 31.13, points: 1 }
+), false);
+assert.equal(Raw.headline({ history: [{ d: "2026/12/01", v: "reverseHolofoil", m: 10 }, { d: "2026/12/01", v: "holofoil", m: 40 }] }).variant, "holofoil");
+assert.equal(Raw.headline({ history: [{ d: "2026/12/01", v: "firstEditionHolofoil", m: 90 }] }).variant, "firstEditionHolofoil");
+assert.equal(Raw.headline({ history: [{ d: "2026/12/01", v: "reverseHolofoil", m: 12 }] }).variant, "reverseHolofoil");
+
 const quote = Daily.profileUsd([
   { key: "metal", label: "Metal", market: 20 },
   { key: "holofoil", label: "Holofoil", market: 40 },
@@ -141,6 +174,21 @@ assert.equal(quote.variant, "holofoil");
 assert.equal(quote.price, 40);
 assert.equal(quote.alts, 3);
 assert.equal(Daily.profileUsd([{ key: "jumbo", label: "Jumbo", market: 12 }]).variant, "jumbo");
+const guardedDaily = Daily.profileUsd([
+  { key: "firstEditionShadowlessHolofoil", label: "1st Edition Shadowless Holofoil", market: 350 },
+  { key: "unlimitedHolofoil", label: "Unlimited Holofoil", market: 991.32 },
+  { key: "jumbo", label: "Jumbo", market: 350 }
+]);
+assert.equal(guardedDaily.variant, "unlimitedHolofoil");
+assert.equal(guardedDaily.price, 991.32);
+assert.equal(Daily.profileUsd([
+  { key: "holofoil", label: "Holofoil", market: 80 },
+  { key: "firstEditionHolofoil", label: "1st Edition Holofoil", market: 80 }
+]).variant, "holofoil");
+assert.equal(Daily.profileUsd([
+  { key: "reverseHolofoil", label: "Reverse Holofoil", market: 10 },
+  { key: "holofoil", label: "Holofoil", market: 40 }
+]).variant, "holofoil");
 
 const py = spawnSync("python3", ["-c", `
 import importlib.util
@@ -159,6 +207,26 @@ price, key, alts = mod.choose_price({"pricing": {"tcgplayer": {
 assert (price, key, alts) == (40, "holofoil", 3)
 only, only_key, only_alts = mod.choose_price({"pricing": {"tcgplayer": {"jumbo": {"marketPrice": 12}}}})
 assert (only, only_key, only_alts) == (12, "jumbo", 1)
+guarded_price, guarded_key, guarded_alts = mod.choose_price({"pricing": {"tcgplayer": {
+    "firstEditionShadowlessHolofoil": {"marketPrice": 350},
+    "unlimitedHolofoil": {"marketPrice": 991.32},
+    "jumbo": {"marketPrice": 350}
+}}})
+assert (guarded_price, guarded_key, guarded_alts) == (991.32, "unlimitedHolofoil", 3)
+equal_price, equal_key, equal_alts = mod.choose_price({"pricing": {"tcgplayer": {
+    "holofoil": {"marketPrice": 80},
+    "firstEditionHolofoil": {"marketPrice": 80}
+}}})
+assert (equal_price, equal_key, equal_alts) == (80, "holofoil", 2)
+reverse_price, reverse_key, _reverse_alts = mod.choose_price({"pricing": {"tcgplayer": {
+    "reverseHolofoil": {"marketPrice": 10},
+    "holofoil": {"marketPrice": 40}
+}}})
+assert (reverse_price, reverse_key) == (40, "holofoil")
+only_premium, only_premium_key, _only_alts = mod.choose_price({"pricing": {"tcgplayer": {
+    "firstEditionHolofoil": {"marketPrice": 90}
+}}})
+assert (only_premium, only_premium_key) == (90, "firstEditionHolofoil")
 print("py ok")
 `], { cwd: root, encoding: "utf8" });
 assert.equal(py.status, 0, py.stdout + py.stderr);
@@ -219,12 +287,25 @@ assert.match(oldLine, /Prices now use the standard printing/);
 assert.doesNotMatch(oldLine, /Up \$|Down \$|since your last visit/);
 assert.equal(Value.writeSnapshot(valueStore, vintage, Date.now()), true);
 const markedValue = JSON.parse(valueStore.getItem(Value.KEY));
-assert.equal(markedValue.rule, "std1");
+assert.equal(markedValue.rule, "std2");
 assert.equal(markedValue.ownedTotal, vintage.owned.total);
 assert.match(Value.visitLine(Value.visitDelta(Value.readSnapshot(valueStore), vintage), "owned"), /Unchanged since your last visit/);
-const bumped = Value.visitDelta({
+const staleRule = Value.visitDelta({
   v: 1,
   rule: "std1",
+  at: 10,
+  ownedTotal: Math.round((vintage.owned.total - 10) * 100) / 100,
+  wishTotal: null,
+  ownedKey: vintage.owned.key,
+  wishKey: ""
+}, vintage);
+assert.equal(staleRule.kind, "reset");
+const staleLine = Value.visitLine(staleRule, "owned");
+assert.match(staleLine, /Prices now use the standard printing/);
+assert.doesNotMatch(staleLine, /Up \$|Down \$|since your last visit/);
+const bumped = Value.visitDelta({
+  v: 1,
+  rule: "std2",
   at: 10,
   ownedTotal: Math.round((vintage.owned.total - 10) * 100) / 100,
   wishTotal: null,
@@ -255,7 +336,7 @@ Object.entries(savedWatches).forEach(([id, oldPrice]) => {
   assert.ok(fake && fake.pct >= 3, id + " old price would have looked like a move");
   const anchored = Watch.anchor(watchStore, id, points);
   const latest = points[points.length - 1].value;
-  assert.equal(anchored.rule, "std1");
+  assert.equal(anchored.rule, "std2");
   assert.equal(anchored.price, Math.round(latest * 100) / 100);
   assert.notEqual(anchored.price, oldPrice);
   const after = Watch.move({ points, savedPrice: anchored.price, savedAt: anchored.at });
@@ -264,8 +345,8 @@ Object.entries(savedWatches).forEach(([id, oldPrice]) => {
   assert.equal(again.price, anchored.price);
 });
 const storedWatches = JSON.parse(watchStore.getItem(Watch.KEY));
-assert.equal(storedWatches.rule, "std1");
-Object.keys(savedWatches).forEach(id => assert.equal(storedWatches.cards[id].rule, "std1"));
+assert.equal(storedWatches.rule, "std2");
+Object.keys(savedWatches).forEach(id => assert.equal(storedWatches.cards[id].rule, "std2"));
 
 const dropPoints = [
   { t: Date.UTC(2026, 8, 1), value: 100 },
@@ -276,7 +357,7 @@ const dropStore = memoryStore();
 dropStore.setItem(Watch.KEY, JSON.stringify({ v: 1, cards: { "drop-1": { at: Date.UTC(2026, 8, 2), price: 100 } } }));
 const kept = Watch.anchor(dropStore, "drop-1", dropPoints);
 assert.equal(kept.price, 100);
-assert.equal(kept.rule, "std1");
+assert.equal(kept.rule, "std2");
 const genuine = Watch.move({ points: dropPoints, savedPrice: kept.price, savedAt: kept.at });
 assert.equal(genuine.dir, "down");
 assert.ok(genuine.pct >= 3);
@@ -306,7 +387,7 @@ const farStore = memoryStore();
 farStore.setItem(Watch.KEY, JSON.stringify({ v: 1, cards: { "far-1": { at: Date.UTC(2026, 8, 2), price: 100, note: "stamp" } } }));
 const far = Watch.anchor(farStore, "far-1", farPoints);
 assert.equal(far.price, 80, "a matching dollar amount on a different day is not this printing");
-assert.equal(far.rule, "std1");
+assert.equal(far.rule, "std2");
 assert.equal(Watch.move({ points: farPoints, savedPrice: far.price, savedAt: far.at }), null);
 assert.equal(JSON.parse(farStore.getItem(Watch.KEY)).cards["far-1"].note, "stamp");
 
@@ -322,7 +403,7 @@ keepStore.setItem(Watch.KEY, JSON.stringify({
   }
 }));
 const migrated = Watch.anchor(keepStore, "base1-4", seriesPoints("base1-4"));
-assert.equal(migrated.rule, "std1");
+assert.equal(migrated.rule, "std2");
 assert.notEqual(migrated.price, 290.27);
 const keptRaw = JSON.parse(keepStore.getItem(Watch.KEY));
 assert.equal(keptRaw.note, "snapshot");
@@ -351,7 +432,7 @@ const afterRemember = JSON.parse(quietStore.getItem(Watch.KEY));
 assert.equal(afterRemember.cards["base1-4"].note, "grail");
 assert.equal(afterRemember.cards["base1-4"].price, 290.27);
 assert.equal(afterRemember.cards["other-1"].target, 8);
-assert.equal(afterRemember.cards["sv01-1"].rule, "std1");
+assert.equal(afterRemember.cards["sv01-1"].rule, "std2");
 console.log("snapshot repair ok", vintage.owned.total);
 
 const PORT = 8893;
@@ -508,7 +589,9 @@ try {
       assert.ok(view.rect.left >= 0 && view.rect.right <= view.vw + 1 && view.rect.top >= 0 && view.rect.bottom <= view.vh, shot.file + " tag on screen " + JSON.stringify(view.rect));
     } else {
       assert.equal(view.rect, null);
+      assert.equal(view.quote.variant, "unlimitedHolofoil");
       assert.doesNotMatch(view.price, /290\.27/);
+      assert.doesNotMatch(view.price, /\$350\.00/);
     }
     assert.deepEqual(errors, [], shot.file + " console " + errors.join(" | "));
     await page.waitForFunction(() => {

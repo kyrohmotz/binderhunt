@@ -17,7 +17,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const source = readFileSync(resolve(root, "js/price-watch.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-33"/);
+assert.match(sw, /const VERSION = "bh-34"/);
 assert.match(sw, /"js\/price-watch\.js"/);
 assert.match(sw, /"css\/price-watch\.css"/);
 assert.match(html, /css\/price-watch\.css/);
@@ -239,7 +239,7 @@ function assertKeptDrop(id, points, at, price) {
   const storage = watchStore({ [id]: { at, price, note: "seen", target: 100 } });
   const anchored = Watch.anchor(storage, id, points);
   assert.equal(anchored.price, price, id + " keeps the cached price");
-  assert.equal(anchored.rule, "std1");
+  assert.equal(anchored.rule, "std2");
   assert.equal(Watch.anchor(storage, id, points).price, price);
   const raw = JSON.parse(storage.getItem(Watch.KEY));
   assert.equal(raw.cards[id].note, "seen");
@@ -279,7 +279,7 @@ reanchors.forEach(([id, variant, oldPrice, latestPrice]) => {
   assert.equal(Math.round(points[points.length - 1].value * 100) / 100, latestPrice, id + " latest");
   const storage = watchStore({ [id]: { at: reanchorAt, price: oldPrice, note: "grail", target: 10 } });
   const anchored = Watch.anchor(storage, id, points);
-  assert.equal(anchored.rule, "std1");
+  assert.equal(anchored.rule, "std2");
   assert.equal(anchored.price, latestPrice, id + " re-anchors");
   assert.notEqual(anchored.price, oldPrice);
   assert.equal(Watch.move({ points, savedPrice: anchored.price, savedAt: anchored.at }), null, id + " stays quiet");
@@ -293,7 +293,7 @@ assert.ok(houndoom.some(point => point.label === "2026-08-05" && Math.round(poin
 const houndoomStore = watchStore({ "hgss3-5": { at: Date.parse("2026-10-17T01:00:00Z"), price: 16.93, note: "league" } });
 const houndoomAnchored = Watch.anchor(houndoomStore, "hgss3-5", houndoom);
 assert.equal(houndoomAnchored.price, 29.49, "a league-stamp cent from another month is not this printing");
-assert.equal(houndoomAnchored.rule, "std1");
+assert.equal(houndoomAnchored.rule, "std2");
 assert.notEqual(houndoomAnchored.price, 16.93);
 assert.equal(Watch.move({ points: houndoom, savedPrice: houndoomAnchored.price, savedAt: houndoomAnchored.at }), null);
 assert.equal(JSON.parse(houndoomStore.getItem(Watch.KEY)).cards["hgss3-5"].note, "league");
@@ -303,7 +303,7 @@ assert.ok(moltres.some(point => point.label === "2026-11-07" && Math.round(point
 const moltresStore = watchStore({ "sv10-229": { at: Date.parse("2026-08-30T20:00:00Z"), price: 56.43, note: "stamp" } });
 const moltresAnchored = Watch.anchor(moltresStore, "sv10-229", moltres);
 assert.equal(moltresAnchored.price, 58.63, "an expansion-stamp cent from another month is not this printing");
-assert.equal(moltresAnchored.rule, "std1");
+assert.equal(moltresAnchored.rule, "std2");
 assert.notEqual(moltresAnchored.price, 56.43);
 assert.equal(Watch.move({ points: moltres, savedPrice: moltresAnchored.price, savedAt: moltresAnchored.at }), null);
 assert.equal(JSON.parse(moltresStore.getItem(Watch.KEY)).cards["sv10-229"].note, "stamp");

@@ -1100,9 +1100,16 @@ function standardMarketVariant(list){
   const priced = (list || []).filter(v => v && pos(v.market));
   if (!priced.length) return null;
   const lib = rawPriceLib();
-  const standard = lib ? priced.filter(v => lib.isStandardPrinting(v.key)) : [];
-  const pool = standard.length ? standard : priced;
-  return pool.slice().sort((a, b) => pos(a.market) - pos(b.market) || String(a.key || "").localeCompare(String(b.key || "")))[0];
+  let best = null;
+  priced.forEach(variant => {
+    const candidate = { variant: variant.key || "", latest: pos(variant.market), points: 0 };
+    const prev = best && { variant: best.key || "", latest: pos(best.market), points: 0 };
+    const better = lib && lib.headlineBeats
+      ? lib.headlineBeats(candidate, prev)
+      : (!prev || candidate.latest < prev.latest || (candidate.latest === prev.latest && candidate.variant < prev.variant));
+    if (better) best = variant;
+  });
+  return best;
 }
 function variantKeyNorm(name){
   return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1110,9 +1117,9 @@ function variantKeyNorm(name){
 function headlineVariant(card){
   const list = pricedVariants(card);
   const quote = cacheHeadline(card);
-  // The saved headline wins over a live catalog row. A catalog holofoil
-  // must not replace a cheaper standard printing, and it must not hide an
-  // oddball row when that row is the only saved price.
+  // The saved headline wins over a live catalog row. A catalog row must
+  // not replace the common printing, and it must not hide an oddball row
+  // when that row is the only saved price.
   if (quote && pos(quote.price)) {
     const want = variantKeyNorm(quote.variant);
     const match = list.find(v => variantKeyNorm(v.key) === want);

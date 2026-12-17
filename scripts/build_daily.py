@@ -3,7 +3,7 @@
 
 Reads the public TCGdex catalog and the committed Scrydex cache. It does not
 call Scrydex and does not use an API key. A card is kept only when TCGdex has
-a TCGplayer market price, the same number the profile shows for its cheapest
+a TCGplayer market price, the same number the profile shows for its common
 standard printing. Cardmarket trend is not a price. America/New_York dates are assigned
 in order, so the file is the puzzle: the site does not re-roll a day that is
 already scheduled.
@@ -241,21 +241,68 @@ def species_of(name: str) -> str:
 
 _ODDBALL_PRINTING = re.compile(r"jumbo|oversize|metal|stamp|signed|autograph|misprint|miscut|error")
 _STANDARD_PRINTING = re.compile(r"normal|holo|foil|reverse|edition|unlimited|shadowless|cosmos|cracked|ereader")
+_EDITION_PREMIUM = re.compile(r"firstedition|1stedition|shadowless")
+_OTHER_PREMIUM = re.compile(r"reverse|cracked|cosmos|nonereader")
+_COMMON_PRINTING = re.compile(r"unlimited|normal|holo|foil")
+
+
+def _printing_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
 def is_standard_printing(name: str) -> bool:
     """Same standard-printing rule as js/raw-price.js."""
-    key = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    key = _printing_key(name)
     if not key or _ODDBALL_PRINTING.search(key):
         return False
     return _STANDARD_PRINTING.search(key) is not None
 
 
-def choose_price(card: dict):
-    """Cheapest standard TCGplayer market, matching the profile default.
+def printing_tier(name: str) -> int:
+    """0 common base, 1 premium standard, 2 oddball. Matches js/raw-price.js."""
+    key = _printing_key(name)
+    if not key or _ODDBALL_PRINTING.search(key) or not _STANDARD_PRINTING.search(key):
+        return 2
+    if _EDITION_PREMIUM.search(key) or _OTHER_PREMIUM.search(key):
+        return 1
+    if _COMMON_PRINTING.search(key):
+        return 0
+    return 1
 
-    Jumbo, metal, stamp, signed, and similar keys are skipped when a
-    standard printing has a market. See js/raw-price.js.
+
+def _edition_premium(name: str) -> bool:
+    key = _printing_key(name)
+    if not key or printing_tier(name) == 2:
+        return False
+    return _EDITION_PREMIUM.search(key) is not None
+
+
+def _headline_beats(nxt, prev) -> bool:
+    if prev is None:
+        return True
+    next_key, next_price = nxt
+    prev_key, prev_price = prev
+    next_tier = printing_tier(next_key)
+    prev_tier = printing_tier(prev_key)
+    if _edition_premium(next_key) and prev_tier == 0 and next_price <= prev_price:
+        return False
+    if _edition_premium(prev_key) and next_tier == 0 and prev_price <= next_price:
+        return True
+    if next_tier != prev_tier:
+        return next_tier < prev_tier
+    if next_price != prev_price:
+        return next_price < prev_price
+    return next_key < prev_key
+
+
+def choose_price(card: dict):
+    """Common standard TCGplayer market, matching the profile headline.
+
+    Unlimited, normal, and plain holofoil come before 1st Edition,
+    Shadowless, reverse holo, and other premium finishes. A 1st Edition
+    or Shadowless row priced at or below the common printing is never
+    the headline. Jumbo, metal, stamp, and signed keys are used only
+    when nothing standard has a market. See js/raw-price.js.
     """
     table = ((card.get("pricing") or {}).get("tcgplayer") or {})
     options = []
@@ -268,10 +315,11 @@ def choose_price(card: dict):
                 options.append((key, market))
     if not options:
         return None
-    standard = [item for item in options if is_standard_printing(item[0])]
-    pool = standard or options
-    pool.sort(key=lambda item: (item[1], item[0]))
-    key, price = pool[0]
+    best = None
+    for item in options:
+        if _headline_beats(item, best):
+            best = item
+    key, price = best
     return round(price, 2), key, len(options)
 
 

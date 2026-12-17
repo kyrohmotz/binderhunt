@@ -354,7 +354,7 @@
     return Math.round(value * 100) / 100;
   }
 
-  const RULE = "std1";
+  const RULE = "std2";
 
   function readSnapshot(storage) {
     if (!storage || typeof storage.getItem !== "function") return null;
@@ -388,10 +388,11 @@
 
   function visitDelta(previous, portfolio) {
     if (!previous || !portfolio) return { kind: "first", at: null };
-    // A snapshot from before the standard-printing rule has no marker.
-    // Comparing those dollars would show a fake jump, so the page says
-    // so once: on the owned card, or on the wishlist card when nothing
-    // is owned. The next write stores the new total with the marker.
+    // A snapshot from an older printing rule has no marker, or still
+    // carries "std1". Comparing those dollars to the common-printing
+    // total would show a fake jump, so the page says so once: on the
+    // owned card, or on the wishlist card when nothing is owned. The
+    // next write stores the new total with "std2".
     if (previous.rule !== RULE) return { kind: "reset", at: previous.at, home: noticeHome(portfolio) };
     return {
       kind: "return",
