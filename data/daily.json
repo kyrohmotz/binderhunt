@@ -14267,13 +14267,23 @@
     },
     "2026-12-19": {
       "id": "sm2-132",
-      "price": 30.97,
+      "price": 32.0,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 11.76,
-      "at": "2026-12-17T14:52:39Z"
+      "at": "2026-12-18T14:41:16Z"
+    },
+    "2026-12-20": {
+      "id": "bw3-97",
+      "price": 44.99,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 26.98,
+      "at": "2026-12-18T14:41:16Z"
     }
   }
 }
