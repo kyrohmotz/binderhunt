@@ -14294,6 +14294,16 @@
       "source": "tcgplayer",
       "eur": 36.6,
       "at": "2026-12-19T14:50:20Z"
+    },
+    "2026-12-22": {
+      "id": "gym2-4",
+      "price": 176.97,
+      "variant": "unlimited-holofoil",
+      "printing": "Unlimited Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 163.13,
+      "at": "2026-12-20T14:04:55Z"
     }
   }
 }
