@@ -14324,6 +14324,16 @@
       "source": "tcgplayer",
       "eur": 34.18,
       "at": "2026-12-22T15:34:43Z"
+    },
+    "2026-12-25": {
+      "id": "me02-105",
+      "price": 4.62,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 4.42,
+      "at": "2026-12-23T15:30:49Z"
     }
   }
 }
