@@ -297,4 +297,49 @@ assert.doesNotMatch(garchompText, /Unpriced|NaN/);
   assert.doesNotMatch(JSON.stringify(tiny), /NaN/);
 });
 
+const manyGrades = [];
+for (let grade = 10; grade >= 1; grade--) {
+  manyGrades.push({ company: "PSA", grade: String(grade), market: 1000 + grade, variant: "unlimitedHolofoil", currency: "USD" });
+  manyGrades.push({ company: "PSA", grade: String(grade), market: 2000 + grade, variant: "unlimitedShadowlessHolofoil", currency: "USD" });
+}
+manyGrades.push({ company: "PSA", grade: "10", market: 1062339.66, variant: "firstEditionShadowlessHolofoil", currency: "USD" });
+assert.ok(manyGrades.length > 12);
+const multiCards = {
+  "base1-4": {
+    name: "Charizard",
+    history: history("unlimitedHolofoil", 1019.67),
+    graded: manyGrades
+  }
+};
+const multiOptions = Trade.priceOptions(multiCards["base1-4"]);
+assert.ok(multiOptions.filter(opt => opt.kind === "grade").length > 12, "every valid graded row stays selectable");
+assert.ok(multiOptions.some(opt => opt.key === "grade:PSA:10:firstEditionShadowlessHolofoil" && opt.price === 1062339.66));
+assert.ok(multiOptions.some(opt => opt.key === "grade:PSA:10:unlimitedHolofoil"));
+assert.ok(multiOptions.some(opt => opt.key === "grade:PSA:10:unlimitedShadowlessHolofoil"));
+
+const catalog = JSON.parse(readFileSync(resolve(root, "data/scrydex.json"), "utf8"));
+const liveZard = catalog.cards["base1-4"];
+const liveRow = (liveZard.graded || []).find(row => row.company === "PSA" && String(row.grade) === "10" && row.variant === "firstEditionShadowlessHolofoil");
+assert.ok(liveRow, "catalog Charizard has PSA 10 1st Edition Shadowless");
+assert.equal(Math.round(liveRow.market * 100) / 100, 1062339.66);
+const liveOptions = Trade.priceOptions(liveZard);
+assert.ok(liveOptions.filter(opt => opt.kind === "grade").length > 12);
+assert.ok(liveOptions.some(opt => opt.key === "grade:PSA:10:firstEditionShadowlessHolofoil" && opt.price === 1062339.66), "live Charizard PSA 10 1st Edition Shadowless stays selectable");
+let liveState = Trade.addCard(Trade.emptyState(), "give", "base1-4");
+liveState = Trade.setPrice(liveState, "give", 0, "grade:PSA:10:firstEditionShadowlessHolofoil");
+const liveReport = Trade.summarize(liveState, { "base1-4": liveZard });
+assert.equal(liveReport.give.rows[0].price, "grade:PSA:10:firstEditionShadowlessHolofoil");
+assert.equal(liveReport.give.rows[0].unit, 1062339.66);
+assert.equal(liveReport.give.rows[0].priced, true);
+assert.notEqual(liveReport.give.rows[0].unit, 1019.67);
+const liveStore = memory();
+assert.equal(Trade.write(liveStore, liveState), true);
+const reloaded = Trade.read(liveStore);
+assert.equal(reloaded.give[0].price, "grade:PSA:10:firstEditionShadowlessHolofoil");
+const reloadedReport = Trade.summarize(reloaded, { "base1-4": liveZard });
+assert.equal(reloadedReport.give.rows[0].price, "grade:PSA:10:firstEditionShadowlessHolofoil");
+assert.equal(reloadedReport.give.rows[0].unit, 1062339.66);
+assert.equal(reloadedReport.give.total, 1062339.66);
+assert.doesNotMatch(Trade.summaryText(reloadedReport), /Unpriced|NaN|\$1,019\.67/);
+
 console.log("trade checks passed");

@@ -17,7 +17,6 @@
   const MAX_RESULTS = 40;
   const PRESETS = [100, 80, 75, 70];
   const FAIR_PCT = 5;
-  const GRADE_CAP = 12;
 
   function rawNumber(value) {
     const n = typeof value === "number" ? value : (value == null || value === "" ? NaN : Number(value));
@@ -353,26 +352,31 @@
       if (!price || !company || !grade) return;
       bags.push({ company, grade, variant, price });
     });
+    const printings = [...new Set(bags.map(row => row.variant).filter(Boolean))];
+    const multiPrint = printings.length > 1;
     bags.sort((a, b) => {
       const aHead = headlineVariant && a.variant === headlineVariant ? 0 : 1;
       const bHead = headlineVariant && b.variant === headlineVariant ? 0 : 1;
       return aHead - bHead
+        || displayLabel(a.variant).localeCompare(displayLabel(b.variant))
         || companyRank(a.company) - companyRank(b.company)
         || gradeRank(b.grade) - gradeRank(a.grade)
         || a.variant.localeCompare(b.variant);
     });
     const seen = new Set();
     bags.forEach(row => {
-      if (options.filter(opt => opt.kind === "grade").length >= GRADE_CAP) return;
       const stamp = row.company + "|" + row.grade + "|" + row.variant;
       if (seen.has(stamp)) return;
       seen.add(stamp);
-      const variantBit = row.variant && row.variant !== headlineVariant ? " · " + displayLabel(row.variant) : "";
+      const printingLabel = displayLabel(row.variant);
+      const variantBit = row.variant && (multiPrint || row.variant !== headlineVariant) ? " · " + printingLabel : "";
       options.push({
         key: "grade:" + row.company + ":" + row.grade + ":" + row.variant,
         kind: "grade",
         label: row.company + " " + row.grade + variantBit,
-        price: row.price
+        price: row.price,
+        printing: row.variant,
+        printingLabel
       });
     });
     return options;

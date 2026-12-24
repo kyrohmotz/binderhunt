@@ -101,13 +101,31 @@
     return `<img alt="" width="36" height="50" src="${esc(src)}" data-art="${esc(urls.slice(1).join("|"))}" decoding="async" loading="lazy">`;
   }
 
+  function optionHtml(opt, selected) {
+    const money = opt.price != null ? T().moneyText(opt.price) : "Unpriced";
+    return `<option value="${esc(opt.key)}"${opt.key === selected ? " selected" : ""}>${esc(opt.label)} · ${esc(money || "Unpriced")}</option>`;
+  }
+
   function priceSelect(side, index, row) {
     const options = row.options || [];
     if (options.length < 2) return "";
-    return `<label class="trade-price"><span class="sr-only">Price for ${esc(row.name)}</span><select data-trade-price="${esc(side)}" data-index="${index}" aria-label="Price for ${esc(row.name)}">${options.map(opt => {
-      const money = opt.price != null ? T().moneyText(opt.price) : "Unpriced";
-      return `<option value="${esc(opt.key)}"${opt.key === row.price ? " selected" : ""}>${esc(opt.label)} · ${esc(money || "Unpriced")}</option>`;
-    }).join("")}</select></label>`;
+    const plain = options.filter(opt => opt.kind !== "grade");
+    const grades = options.filter(opt => opt.kind === "grade");
+    const groups = [];
+    grades.forEach(opt => {
+      const key = opt.printing || "";
+      let group = groups.find(item => item.key === key);
+      if (!group) {
+        group = { key, label: opt.printingLabel || "Graded", options: [] };
+        groups.push(group);
+      }
+      group.options.push(opt);
+    });
+    const body = plain.map(opt => optionHtml(opt, row.price)).join("")
+      + (groups.length > 1
+        ? groups.map(group => `<optgroup label="${esc(group.label)}">${group.options.map(opt => optionHtml(opt, row.price)).join("")}</optgroup>`).join("")
+        : grades.map(opt => optionHtml(opt, row.price)).join(""));
+    return `<label class="trade-price"><span class="sr-only">Price for ${esc(row.name)}</span><select data-trade-price="${esc(side)}" data-index="${index}" aria-label="Price for ${esc(row.name)}">${body}</select></label>`;
   }
 
   function lineHtml(side, row, index) {
