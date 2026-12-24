@@ -101,7 +101,8 @@
     const intro = bothEmpty
       ? `<p class="fine">A right swipe saves a card, and Got it! marks one you own. Both totals show up here.</p>`
       : `<p class="fine">Raw near-mint prices, in US dollars, from the cached history. Estimates, not financial advice.</p>`;
-    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
+    const trade = `<section class="value-card value-trade"><h3 class="value-h">Trade Check</h3><p class="fine">Compare what you give and what you get. Card-show vendor credit is one tap away.</p><button class="go" type="button" id="openTradeCheck">Trade Check</button></section>`;
+    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}${trade}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
   }
 
   function summary(data) {
@@ -123,6 +124,8 @@
     if (!rootEl) return;
     const hunt = document.getElementById("valueHunt");
     if (hunt) hunt.onclick = () => { if (typeof showTab === "function") showTab("hunt"); };
+    const tradeBtn = document.getElementById("openTradeCheck");
+    if (tradeBtn) tradeBtn.onclick = () => { if (typeof openTradeCheck === "function") openTradeCheck(); };
     const byId = new Map();
     data.owned.rows.concat(data.wish.rows).forEach(row => { if (!byId.has(row.id)) byId.set(row.id, row); });
     rootEl.querySelectorAll("[data-value-card]").forEach(btn => {

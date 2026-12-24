@@ -5,6 +5,8 @@
 .value-card{background:#fff;border:2.5px solid var(--ink);border-radius:22px;padding:14px;box-shadow:3px 3px 0 var(--ink);min-width:0}
 .value-owned{background:linear-gradient(180deg,#fff 40%,#eef2e4)}
 .value-wish{background:linear-gradient(180deg,#fff 40%,#fdeeee)}
+.value-trade{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,#fff 30%,#e7f6fc)}
+.value-trade .go{margin:0;align-self:flex-start}
 .value-empty{text-align:left;background:var(--butter)}
 .value-empty p{margin:6px 0 0}
 .value-empty .go{margin:12px 0 0}
