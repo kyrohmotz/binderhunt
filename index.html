@@ -68,13 +68,13 @@ if (matchMedia("(min-width: 1024px)").matches) {
     if (loadApp.started) return;
     loadApp.started = true;
     function goScripts() {
-      ["css/binder.css", "css/share.css", "css/themes.css", "css/daily.css"].forEach(function (href) {
+      ["css/binder.css", "css/share.css", "css/themes.css", "css/daily.css", "css/related.css"].forEach(function (href) {
         var link = document.createElement("link");
         link.rel = "stylesheet";
         link.href = href;
         document.head.appendChild(link);
       });
-      ["js/art.js", "js/binder-turn.js", "js/card-inspect.js", "js/gems.js", "js/share.js", "js/themed-binders.js", "js/raw-price.js", "js/browse.js", "js/set-progress.js", "js/set-market.js", "js/fake-check.js", "js/app.js", "js/filter-ux.js", "js/daily-core.js", "js/daily-ui.js"].forEach(function (src) {
+      ["js/art.js", "js/binder-turn.js", "js/card-inspect.js", "js/gems.js", "js/share.js", "js/themed-binders.js", "js/raw-price.js", "js/browse.js", "js/related.js", "js/set-progress.js", "js/set-market.js", "js/fake-check.js", "js/app.js", "js/related-ui.js", "js/filter-ux.js", "js/daily-core.js", "js/daily-ui.js"].forEach(function (src) {
         var s = document.createElement("script");
         s.src = src;
         s.async = false;
@@ -1052,6 +1052,7 @@ html.reduce .book .sleeve .cardhit,html.reduce .showcase-card{transform:none !im
 }
 </style>
 <link rel="stylesheet" href="css/polish.css">
+<link rel="stylesheet" href="css/related.css">
 <link rel="stylesheet" href="css/filter-ux.css">
 <link rel="stylesheet" href="css/price-watch.css">
 <link rel="stylesheet" href="css/import.css">
@@ -1061,6 +1062,7 @@ html.reduce .book .sleeve .cardhit,html.reduce .showcase-card{transform:none !im
 <link rel="stylesheet" href="css/themes.css">
 <link rel="stylesheet" href="css/daily.css">
 <link rel="stylesheet" href="css/milestones.css">
+<link rel="stylesheet" href="css/related.css">
 </noscript>
 </head>
 <body>

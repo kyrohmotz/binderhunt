@@ -372,7 +372,7 @@ await page.evaluate(() => {
     huntInflight.clear();
   }
 });
-await page.locator(".price-tile").click();
+await page.locator(".price-tile[aria-label*='Venusaur']").click();
 await page.waitForSelector("#browseArtist");
 const artistLabel = await page.evaluate(() => {
   const btn = document.getElementById("browseArtist");

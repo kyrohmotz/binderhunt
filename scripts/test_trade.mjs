@@ -18,7 +18,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/trade-ui.js"), "utf8");
 const core = readFileSync(resolve(root, "js/trade.js"), "utf8");
 const valueUi = readFileSync(resolve(root, "js/value-ui.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-36"/);
+assert.match(sw, /const VERSION = "bh-37"/);
 assert.match(sw, /"js\/trade\.js"/);
 assert.match(sw, /"js\/trade-ui\.js"/);
 assert.match(sw, /"css\/trade\.css"/);
