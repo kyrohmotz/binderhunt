@@ -3335,7 +3335,7 @@ function markProfile(dialog){
   }
 }
 function outsideModal(){
-  return ["filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","onboard","dropPrompt","showcase"].some(id => {
+  return ["filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","onboard","dropPrompt","showcase"].some(id => {
     const el = document.getElementById(id);
     return el && !el.hidden;
   });
@@ -3360,7 +3360,8 @@ function blocking(){
   const showcase = document.getElementById("showcase");
   const budget = document.getElementById("budgetSheet");
   const importing = document.getElementById("importSheet");
-  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
+  const trade = document.getElementById("tradeSheet");
+  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
 }
 function keepSwipeFocus(trigger){
   const box = document.getElementById("hapticSwitch");
@@ -5705,6 +5706,7 @@ function paintTargetSlot(card, focusId){
   }
 }
 let budgetAssets = null;
+let tradeAssets = null;
 let importAssets = null;
 let importPools = null;
 function ensureImport(){
@@ -5816,6 +5818,42 @@ function budgetHooks(){
       if (next) next.focus();
     }
   };
+}
+function ensureTrade(){
+  if (window.BinderTradeUI && window.BinderTrade) return Promise.resolve(window.BinderTradeUI);
+  if (tradeAssets) return tradeAssets;
+  tradeAssets = loadStyle("css/trade.css").then(() => loadScript("js/trade.js")).then(() => loadScript("js/trade-ui.js")).then(() => window.BinderTradeUI);
+  tradeAssets.catch(() => { tradeAssets = null; });
+  return tradeAssets;
+}
+function tradeHooks(){
+  return {
+    storage: () => window.localStorage,
+    cards: () => (scrydex && scrydex.cards) || {},
+    ready: () => !!(scrydex && scrydex.ready),
+    load: () => (typeof loadScrydex === "function" ? loadScrydex() : Promise.resolve()),
+    ownedIds: () => ownedIds,
+    wishIds: () => (Array.isArray(wish) ? wish.map(card => card && card.id).filter(Boolean) : []),
+    setName: id => (typeof setName === "function" ? setName(id) : id),
+    announce: text => announce(text),
+    close: () => {
+      if (window.BinderTradeUI) window.BinderTradeUI.close();
+      closeSheet("tradeSheet");
+    }
+  };
+}
+function openTradeCheck(seed){
+  if (!wide() && profilePinned) closeProfile();
+  const root = document.getElementById("tradeRoot");
+  if (root && !window.BinderTradeUI) root.innerHTML = `<p class="trade-wait" role="status">Opening Trade Check…</p>`;
+  openSheet("tradeSheet");
+  ensureTrade().then(ui => {
+    const host = document.getElementById("tradeRoot");
+    if (ui && host) ui.open(host, tradeHooks(), seed || null);
+  }).catch(() => {
+    const host = document.getElementById("tradeRoot");
+    if (host) host.innerHTML = `<p class="empty-state">Trade Check didn't load. Close and try again in a moment.</p>`;
+  });
 }
 function renderPlan(root){
   if (!root) return;
@@ -8621,6 +8659,11 @@ function renderProfile(card){
         ${binder ? `<button class="chip" id="profileBinder" type="button">${inBinder ? "In " + esc(binder.name) : "Add to " + esc(binder.name)}</button>` : ""}
         <p class="fine">${owned ? "You have it. Every binder shows it as owned." : "Tap Got it! once it's in your hands. Every binder updates."}</p>
       </div>
+      <div class="trade-add" role="group" aria-label="Add to Trade Check">
+        <p class="fine">Add to Trade</p>
+        <button class="chip" id="profileTradeGive" type="button" aria-label="Add ${esc(card.name || "this card")} to You Give">Give</button>
+        <button class="chip" id="profileTradeGet" type="button" aria-label="Add ${esc(card.name || "this card")} to You Get">Get</button>
+      </div>
       <div class="shoplinks"><p class="eyebrow">Check prices on</p><div class="links">${buyLinks(card).map(l => `<a class="buy-btn" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label.replace(/^View on /, ""))} ↗</a>`).join("")}</div></div>
       ${card.flavor ? `<p class="fine">${esc(card.flavor)}</p>` : ""}
       <p class="fine">The big price is today's raw TCGplayer market. The chart and the 7-day, 30-day, and 90-day changes use saved near-mint prices for this printing. Worth grading? subtracts a fee you can edit. Prices are estimates, not advice. Buy links are not affiliate links yet.</p>
@@ -8653,6 +8696,10 @@ function renderProfile(card){
   };
   const pb = document.getElementById("profileBinder");
   if (pb && binder) pb.onclick = () => { if (!inBinder) addToBinder(binder, card); renderProfile(card); };
+  const tradeGive = document.getElementById("profileTradeGive");
+  const tradeGet = document.getElementById("profileTradeGet");
+  if (tradeGive) tradeGive.onclick = () => openTradeCheck({ id: card.id, name: card.name, side: "give" });
+  if (tradeGet) tradeGet.onclick = () => openTradeCheck({ id: card.id, name: card.name, side: "get" });
   const copy = document.getElementById("copyLink");
   if (copy) copy.onclick = async () => {
     const u = new URL(location.href); u.searchParams.set("card", card.id);
@@ -8822,7 +8869,7 @@ document.addEventListener("keydown", e => {
   if (moveShelf(e)) return;
   const menu = document.getElementById("menu");
   if (menu && !menu.hidden && e.key === "Tab") { trapTab(e, menu); return; }
-  const open = ["importSheet","fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet","dropPrompt"].map(id => document.getElementById(id)).find(el => el && !el.hidden);
+  const open = ["importSheet","fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet","tradeSheet","dropPrompt"].map(id => document.getElementById(id)).find(el => el && !el.hidden);
   const onboardLayer = document.getElementById("onboard");
   const showcaseLayer = document.getElementById("showcase");
   const layer = !open && onboardLayer && !onboardLayer.hidden ? onboardLayer : (!open && showcaseLayer && !showcaseLayer.hidden ? showcaseLayer : null);
@@ -8838,14 +8885,20 @@ document.addEventListener("keydown", e => {
     if (menu && !menu.hidden) { closeMenu(); return; }
     const budgetSheet = document.getElementById("budgetSheet");
     const budgetWasOpen = budgetSheet && !budgetSheet.hidden;
+    const tradeSheet = document.getElementById("tradeSheet");
+    const tradeWasOpen = tradeSheet && !tradeSheet.hidden;
     const importSheet = document.getElementById("importSheet");
     const importWasOpen = importSheet && !importSheet.hidden;
-    ["fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet"].forEach(id => {
+    ["fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet","tradeSheet"].forEach(id => {
       const el = document.getElementById(id);
       if (el && !el.hidden) closeSheet(id);
     });
     if (importWasOpen) { closeImport(); return; }
     if (budgetWasOpen) return;
+    if (tradeWasOpen) {
+      if (window.BinderTradeUI) window.BinderTradeUI.close();
+      return;
+    }
     const prompt = document.getElementById("dropPrompt");
     if (prompt && !prompt.hidden) {
       const back = prompt._opener;

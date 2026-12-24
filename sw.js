@@ -6,7 +6,7 @@
    index.html, js, or css. Any change to this file is a new worker: it
    calls skipWaiting immediately and takes over, and the page asks before
    it reloads. */
-const VERSION = "bh-35";
+const VERSION = "bh-36";
 const SHELL = "bh-shell-" + VERSION;
 const DATA = "bh-data-" + VERSION;
 const IMG = "bh-img-" + VERSION;
@@ -37,6 +37,9 @@ const SHELL_FILES = [
   "js/budget.js",
   "js/budget-ui.js",
   "css/budget.css",
+  "js/trade.js",
+  "js/trade-ui.js",
+  "css/trade.css",
   "js/import-csv.js",
   "js/import-ui.js",
   "css/import.css",

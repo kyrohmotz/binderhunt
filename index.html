@@ -1294,6 +1294,12 @@ html.reduce .book .sleeve .cardhit,html.reduce .showcase-card{transform:none !im
     <div class="sheet-body" id="budgetBody"></div>
   </div>
 </div>
+<div id="tradeSheet" class="sheet" hidden>
+  <button class="backdrop" type="button" tabindex="-1" aria-label="Close Trade Check"></button>
+  <div class="sheet-card trade-sheet" role="dialog" aria-modal="true" aria-labelledby="tradeTitle">
+    <div id="tradeRoot"></div>
+  </div>
+</div>
 <div id="updateToast" class="toast update-toast" hidden role="status">
   <span>New version, tap to refresh</span>
   <button type="button" id="updateRefresh">Refresh</button>
