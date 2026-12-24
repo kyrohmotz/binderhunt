@@ -11,7 +11,7 @@
   if (root) root.BinderTrade = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const KEY = "bh.trade.v1";
-  const MAX_PRICE = 999999.99;
+  const MAX_UNIT = 50000000;
   const MAX_QTY = 99;
   const MAX_LINES = 40;
   const MAX_RESULTS = 40;
@@ -26,9 +26,21 @@
 
   function cents(value) {
     const n = rawNumber(value);
-    if (!Number.isFinite(n) || n < 0.01 || n > MAX_PRICE) return null;
+    if (!Number.isFinite(n) || n < 0.01 || n > MAX_UNIT) return null;
     const rounded = Math.round(n * 100) / 100;
-    if (!Number.isFinite(rounded) || rounded < 0.01 || rounded > MAX_PRICE) return null;
+    if (!Number.isFinite(rounded) || rounded < 0.01 || rounded > MAX_UNIT) return null;
+    return rounded;
+  }
+
+  /* Computed totals are not unit prices. Quantity, vendor credit, and
+     cash can push a side past the unit ceiling, so this only rounds to
+     cents and rejects non-finite, negative, and sub-cent amounts. */
+  function roundMoney(value) {
+    const n = rawNumber(value);
+    if (!Number.isFinite(n) || n < 0) return null;
+    if (n === 0) return 0;
+    const rounded = Math.round(n * 100) / 100;
+    if (!Number.isFinite(rounded) || rounded < 0.01) return null;
     return rounded;
   }
 
@@ -36,7 +48,7 @@
     const n = rawNumber(value);
     if (!Number.isFinite(n) || n < 0) return null;
     if (n === 0) return 0;
-    return cents(n);
+    return roundMoney(n);
   }
 
   function cleanId(id) {
@@ -99,7 +111,7 @@
   }
 
   function moneyText(n) {
-    const amount = cents(typeof n === "number" ? Math.abs(n) : NaN);
+    const amount = roundMoney(typeof n === "number" ? Math.abs(n) : NaN);
     if (amount == null) return "";
     let text = "";
     try {
@@ -118,10 +130,12 @@
 
   function parseCash(value) {
     if (value == null || value === "") return null;
-    if (typeof value === "number") return cents(value);
-    const text = String(value).replace(/[$,\s]/g, "").trim();
-    if (!text || /nan|inf|undefined/i.test(text)) return null;
-    return cents(Number(text));
+    const amount = typeof value === "number" ? roundMoney(value) : (() => {
+      const text = String(value).replace(/[$,\s]/g, "").trim();
+      if (!text || /nan|inf|undefined/i.test(text)) return null;
+      return roundMoney(Number(text));
+    })();
+    return amount != null && amount >= 0.01 ? amount : null;
   }
 
   function clampQty(value) {
@@ -182,8 +196,8 @@
         if (line.name) next.name = line.name;
         return next;
       }),
-      giveCash: src.giveCash == null ? null : cents(src.giveCash),
-      getCash: src.getCash == null ? null : cents(src.getCash),
+      giveCash: src.giveCash == null ? null : parseCash(src.giveCash),
+      getCash: src.getCash == null ? null : parseCash(src.getCash),
       tradeIn: clampTradeIn(src.tradeIn)
     };
   }
@@ -378,7 +392,7 @@
     const options = priceOptions(rec);
     const picked = findOption(options, priceKey);
     const unit = picked && picked.price != null ? cents(picked.price) : null;
-    const lineTotal = unit != null ? cents(unit * qty) : null;
+    const lineTotal = unit != null ? roundMoney(unit * qty) : null;
     return {
       id,
       name,
@@ -397,11 +411,11 @@
   }
 
   function applyTradeIn(amount, pct) {
-    const money = cents(amount);
+    const money = roundMoney(amount);
     const rate = clampTradeIn(pct);
     if (money == null) return null;
     if (rate === 100) return money;
-    return cents(money * rate / 100);
+    return roundMoney(money * rate / 100);
   }
 
   function sideSummary(lines, cash, tradeIn, cards, names) {
@@ -421,13 +435,13 @@
       market += row.lineTotal;
       priced += 1;
     });
-    const cardsMarket = priced ? cents(market) : null;
+    const cardsMarket = priced ? roundMoney(market) : null;
     const credit = cardsMarket != null ? applyTradeIn(cardsMarket, tradeIn) : null;
-    const cashAmt = cash == null ? null : cents(cash);
+    const cashAmt = cash == null ? null : parseCash(cash);
     let total = null;
     if (credit != null || cashAmt != null) {
       const sum = (credit || 0) + (cashAmt || 0);
-      total = sum === 0 ? 0 : cents(sum);
+      total = sum === 0 ? 0 : roundMoney(sum);
       if (total == null && sum > 0 && sum < 0.01) total = null;
     } else if (!rows.length && cashAmt == null) {
       total = 0;

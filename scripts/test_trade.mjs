@@ -233,4 +233,68 @@ const favor = Trade.summarize(Trade.addCard(Trade.addCard(Trade.emptyState(), "g
 assert.equal(favor.meter.kind, "favor");
 assert.equal(favor.meter.badge, "In your favor");
 
+const highCards = {
+  "base1-4": {
+    name: "Charizard",
+    history: history("holofoil", 5000),
+    graded: [
+      { company: "PSA", grade: "10", market: 1062339.66, variant: "firstEditionShadowlessHolofoil", currency: "USD" }
+    ]
+  },
+  "pl-garchomp": {
+    name: "Garchomp LV.X",
+    history: history("holofoil", 80),
+    graded: [
+      { company: "PSA", grade: "10", market: 538594.81, variant: "holofoil", currency: "USD" }
+    ]
+  },
+  "subcent-4": { name: "SpeckFour", history: [{ d: "2026/10/01", v: "normal", m: 0.004 }] },
+  "subcent-5": { name: "SpeckFive", history: [{ d: "2026/10/01", v: "normal", m: 0.005 }] }
+};
+
+assert.equal(Trade.cents(1062339.66), 1062339.66);
+assert.equal(Trade.cents(0.004), null);
+assert.equal(Trade.cents(0.005), null);
+assert.equal(Trade.moneyText(1062339.66), "$1,062,339.66");
+assert.equal(Trade.moneyText(1077189.62), "$1,077,189.62");
+
+const zardOptions = Trade.priceOptions(highCards["base1-4"]);
+assert.ok(zardOptions.some(opt => opt.key === "grade:PSA:10:firstEditionShadowlessHolofoil" && opt.price === 1062339.66), "high-end PSA 10 stays selectable");
+let high = Trade.addCard(Trade.emptyState(), "give", "base1-4");
+high = Trade.setPrice(high, "give", 0, "grade:PSA:10:firstEditionShadowlessHolofoil");
+let highReport = Trade.summarize(high, highCards);
+assert.equal(highReport.give.rows[0].priced, true);
+assert.equal(highReport.give.rows[0].unit, 1062339.66);
+assert.equal(highReport.give.rows[0].lineTotal, 1062339.66);
+assert.equal(highReport.give.total, 1062339.66);
+assert.match(Trade.moneyText(highReport.give.total), /^\$1,062,339\.66$/);
+assert.doesNotMatch(Trade.summaryText(highReport), /Unpriced|NaN/);
+
+let garchomp = Trade.addCard(Trade.emptyState(), "give", "pl-garchomp");
+garchomp = Trade.setPrice(garchomp, "give", 0, "grade:PSA:10:holofoil");
+garchomp = Trade.setQty(garchomp, "give", 0, 2);
+garchomp = Trade.setTradeIn(garchomp, 80);
+const garchompReport = Trade.summarize(garchomp, highCards);
+assert.equal(garchompReport.give.rows[0].priced, true);
+assert.equal(garchompReport.give.rows[0].unit, 538594.81);
+assert.equal(garchompReport.give.rows[0].qty, 2);
+assert.equal(garchompReport.give.rows[0].lineTotal, 1077189.62);
+assert.equal(garchompReport.give.cardsMarket, 1077189.62);
+assert.equal(garchompReport.give.credit, 861751.70);
+assert.equal(garchompReport.give.total, 861751.70);
+assert.doesNotMatch(JSON.stringify(garchompReport), /NaN/);
+const garchompText = Trade.summaryText(garchompReport);
+assert.match(garchompText, /\$1,077,189\.62/);
+assert.match(garchompText, /80% vendor credit/);
+assert.doesNotMatch(garchompText, /Unpriced|NaN/);
+
+["subcent-4", "subcent-5"].forEach(id => {
+  const tiny = Trade.summarize(Trade.addCard(Trade.emptyState(), "get", id), highCards);
+  assert.equal(tiny.get.rows[0].priced, false, id + " stays unpriced");
+  assert.equal(tiny.get.rows[0].unit, null);
+  assert.equal(tiny.get.total, null);
+  assert.match(Trade.summaryText(tiny), /Unpriced/);
+  assert.doesNotMatch(JSON.stringify(tiny), /NaN/);
+});
+
 console.log("trade checks passed");
