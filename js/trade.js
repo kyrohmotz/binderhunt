@@ -139,28 +139,22 @@
     return { v: 1, give: [], get: [], giveCash: null, getCash: null, tradeIn: 100 };
   }
 
-  function catalogReady(catalog) {
-    return !!(catalog && typeof catalog === "object" && Object.keys(catalog).length);
-  }
-
-  function knownCard(id, catalog) {
-    if (!catalogReady(catalog)) return true;
-    return Object.prototype.hasOwnProperty.call(catalog, id);
-  }
-
-  function cleanLine(raw, catalog) {
+  function cleanLine(raw) {
     if (!raw || typeof raw !== "object") return null;
     const id = cleanId(raw.id);
-    if (!id || !knownCard(id, catalog)) return null;
-    return { id, qty: clampQty(raw.qty), price: cleanKey(raw.price) };
+    if (!id) return null;
+    const line = { id, qty: clampQty(raw.qty), price: cleanKey(raw.price) };
+    const name = cleanName(raw.name);
+    if (name) line.name = name;
+    return line;
   }
 
-  function cleanLines(list, catalog) {
+  function cleanLines(list) {
     const out = [];
     const seen = new Set();
     (Array.isArray(list) ? list : []).forEach(item => {
       if (out.length >= MAX_LINES) return;
-      const line = cleanLine(item, catalog);
+      const line = cleanLine(item);
       if (!line) return;
       const stamp = line.id + "|" + line.price;
       if (seen.has(stamp)) {
@@ -178,32 +172,40 @@
     const src = state && typeof state === "object" ? state : emptyState();
     return {
       v: 1,
-      give: (src.give || []).map(line => ({ id: line.id, qty: line.qty, price: line.price })),
-      get: (src.get || []).map(line => ({ id: line.id, qty: line.qty, price: line.price })),
+      give: (src.give || []).map(line => {
+        const next = { id: line.id, qty: line.qty, price: line.price };
+        if (line.name) next.name = line.name;
+        return next;
+      }),
+      get: (src.get || []).map(line => {
+        const next = { id: line.id, qty: line.qty, price: line.price };
+        if (line.name) next.name = line.name;
+        return next;
+      }),
       giveCash: src.giveCash == null ? null : cents(src.giveCash),
       getCash: src.getCash == null ? null : cents(src.getCash),
       tradeIn: clampTradeIn(src.tradeIn)
     };
   }
 
-  function sanitize(raw, catalog) {
+  function sanitize(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.v !== 1) return emptyState();
     return {
       v: 1,
-      give: cleanLines(raw.give, catalog),
-      get: cleanLines(raw.get, catalog),
+      give: cleanLines(raw.give),
+      get: cleanLines(raw.get),
       giveCash: parseCash(raw.giveCash),
       getCash: parseCash(raw.getCash),
       tradeIn: clampTradeIn(raw.tradeIn)
     };
   }
 
-  function read(storage, catalog) {
+  function read(storage) {
     if (!storage || typeof storage.getItem !== "function") return emptyState();
     let raw = null;
     try { raw = JSON.parse(storage.getItem(KEY) || "null"); }
     catch (e) { return emptyState(); }
-    return sanitize(raw, catalog);
+    return sanitize(raw);
   }
 
   function write(storage, state) {
@@ -220,19 +222,23 @@
     return side === "get" ? "get" : "give";
   }
 
-  function addCard(state, side, id, price) {
+  function addCard(state, side, id, price, name) {
     const next = cloneState(state);
     const bag = next[sideOf(next, side)];
     const clean = cleanId(id);
     if (!clean) return next;
     const key = cleanKey(price);
+    const label = cleanName(name);
     const hit = bag.find(line => line.id === clean && line.price === key);
     if (hit) {
       hit.qty = clampQty(hit.qty + 1);
+      if (label && !hit.name) hit.name = label;
       return next;
     }
     if (bag.length >= MAX_LINES) return next;
-    bag.push({ id: clean, qty: 1, price: key });
+    const line = { id: clean, qty: 1, price: key };
+    if (label) line.name = label;
+    bag.push(line);
     return next;
   }
 
@@ -367,7 +373,7 @@
     const id = cleanId(line && line.id);
     const qty = clampQty(line && line.qty);
     const priceKey = cleanKey(line && line.price);
-    const name = cleanName(rec && rec.name) || cleanName(meta && meta.name) || id;
+    const name = cleanName(rec && rec.name) || cleanName(line && line.name) || cleanName(meta && meta.name) || id;
     const parts = splitId(id);
     const options = priceOptions(rec);
     const picked = findOption(options, priceKey);
@@ -467,7 +473,7 @@
   }
 
   function summarize(state, cards, names) {
-    const clean = sanitize(state, cards);
+    const clean = sanitize(state);
     const give = sideSummary(clean.give, clean.giveCash, clean.tradeIn, cards || {}, names);
     const get = sideSummary(clean.get, clean.getCash, 100, cards || {}, names);
     const blank = !clean.give.length && !clean.get.length && clean.giveCash == null && clean.getCash == null;

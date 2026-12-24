@@ -186,7 +186,7 @@ const store = memory({
   "binderhuntWish": "[]",
   "bh.trade.v1": "{not json"
 });
-assert.deepEqual(Trade.read(store, cards), Trade.emptyState());
+assert.deepEqual(Trade.read(store), Trade.emptyState());
 assert.equal(Trade.write(store, Trade.addCard(Trade.emptyState(), "give", "base1-4")), true);
 assert.equal(store.getItem("bh.owned.v1"), "{\"v\":1,\"ids\":[\"base1-4\"]}");
 assert.equal(store.getItem("binderhuntWish"), "[]");
@@ -196,15 +196,21 @@ assert.equal(saved.give[0].id, "base1-4");
 
 store.setItem(Trade.KEY, JSON.stringify({
   v: 1,
-  give: [{ id: "base1-4", qty: 2, price: "raw" }, { id: "no-such-card", qty: 1 }, { id: "???", qty: 3 }, null],
+  give: [{ id: "base1-4", qty: 2, price: "raw" }, { id: "sv08-192", qty: 1, name: "Exeggcute" }, { id: "???", qty: 3 }, null],
   get: [{ id: "base1-2", qty: 0, price: "grade:nope" }],
   giveCash: "nope",
   getCash: 7.5,
   tradeIn: 12
 }));
-const restored = Trade.read(store, cards);
-assert.equal(restored.give.length, 1);
+const restored = Trade.read(store);
+assert.equal(restored.give.length, 2);
 assert.equal(restored.give[0].qty, 2);
+assert.equal(restored.give[1].id, "sv08-192");
+assert.equal(restored.give[1].name, "Exeggcute");
+const uncached = Trade.summarize(restored, cards);
+assert.equal(uncached.give.rows[1].priced, false);
+assert.equal(uncached.give.rows[1].name, "Exeggcute");
+assert.doesNotMatch(JSON.stringify(uncached), /NaN/);
 assert.equal(restored.get[0].qty, 1);
 assert.equal(restored.get[0].price, "raw");
 assert.equal(restored.giveCash, null);
@@ -212,7 +218,7 @@ assert.equal(restored.getCash, 7.5);
 assert.equal(restored.tradeIn, 100);
 
 store.setItem(Trade.KEY, JSON.stringify({ v: 2, give: [{ id: "base1-4" }] }));
-assert.deepEqual(Trade.read(store, cards), Trade.emptyState());
+assert.deepEqual(Trade.read(store), Trade.emptyState());
 
 const blank = Trade.summarize(Trade.emptyState(), cards);
 assert.equal(blank.meter.kind, "empty");

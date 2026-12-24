@@ -64,6 +64,11 @@
         setName: setName(parts.setId)
       };
     });
+    ((state && state.give) || []).concat((state && state.get) || []).forEach(line => {
+      if (!line || !line.id || names[line.id]) return;
+      const parts = T().splitId(line.id);
+      names[line.id] = { name: line.name, setName: setName(parts.setId) };
+    });
     return names;
   }
 
@@ -268,6 +273,10 @@
     if (el && el.focus) el.focus();
   }
 
+  function paintSoon(focusSel) {
+    setTimeout(() => paint(focusSel), 0);
+  }
+
   function paint(focusSel) {
     if (!rootEl || !T()) return;
     const data = report();
@@ -356,7 +365,8 @@
     }
     rootEl.querySelectorAll("[data-trade-add]").forEach(btn => {
       btn.onclick = () => {
-        state = T().addCard(state, addingTo, btn.getAttribute("data-trade-add"));
+        const hitName = (btn.querySelector("b") || {}).textContent || "";
+        state = T().addCard(state, addingTo, btn.getAttribute("data-trade-add"), "raw", hitName);
         persist();
         paint("[data-trade-add='" + btn.getAttribute("data-trade-add") + "']");
       };
@@ -386,7 +396,7 @@
       sel.onchange = () => {
         state = T().setPrice(state, sel.getAttribute("data-trade-price"), Number(sel.getAttribute("data-index")), sel.value);
         persist();
-        paint("[data-trade-price='" + sel.getAttribute("data-trade-price") + "'][data-index='" + sel.getAttribute("data-index") + "']");
+        paintSoon("[data-trade-price='" + sel.getAttribute("data-trade-price") + "'][data-index='" + sel.getAttribute("data-index") + "']");
       };
     });
     rootEl.querySelectorAll("[data-trade-cash]").forEach(input => {
@@ -399,7 +409,7 @@
         cashDraft[side] = input.value;
         state = T().setCash(state, side, input.value);
         persist();
-        paint("#" + input.id);
+        paintSoon("#" + input.id);
       };
     });
   }
@@ -412,11 +422,11 @@
     rootEl = el;
     hooks = nextHooks || hooks;
     const bag = cards();
-    state = T().read(storage(), ready() ? bag : null);
+    state = T().read(storage());
     cashDraft = { give: cashText(state.giveCash), get: cashText(state.getCash) };
     if (seed && seed.id) {
       addingTo = seed.side === "get" ? "get" : "give";
-      state = T().addCard(state, addingTo, seed.id);
+      state = T().addCard(state, addingTo, seed.id, "raw", seed.name);
       persist();
     }
     lastAnnounce = "";
@@ -426,7 +436,7 @@
       if (pending && typeof pending.then === "function") {
         pending.then(() => {
           if (!rootEl) return;
-          state = T().read(storage(), cards());
+          state = T().read(storage());
           persist();
           paint();
         }).catch(() => {});

@@ -8698,8 +8698,8 @@ function renderProfile(card){
   if (pb && binder) pb.onclick = () => { if (!inBinder) addToBinder(binder, card); renderProfile(card); };
   const tradeGive = document.getElementById("profileTradeGive");
   const tradeGet = document.getElementById("profileTradeGet");
-  if (tradeGive) tradeGive.onclick = () => openTradeCheck({ id: card.id, side: "give" });
-  if (tradeGet) tradeGet.onclick = () => openTradeCheck({ id: card.id, side: "get" });
+  if (tradeGive) tradeGive.onclick = () => openTradeCheck({ id: card.id, name: card.name, side: "give" });
+  if (tradeGet) tradeGet.onclick = () => openTradeCheck({ id: card.id, name: card.name, side: "get" });
   const copy = document.getElementById("copyLink");
   if (copy) copy.onclick = async () => {
     const u = new URL(location.href); u.searchParams.set("card", card.id);
