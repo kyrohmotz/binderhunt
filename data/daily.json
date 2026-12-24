@@ -14327,13 +14327,23 @@
     },
     "2026-12-25": {
       "id": "me02-105",
-      "price": 4.62,
+      "price": 4.63,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 4.42,
-      "at": "2026-12-23T15:30:49Z"
+      "at": "2026-12-24T15:26:34Z"
+    },
+    "2026-12-26": {
+      "id": "dp1-1",
+      "price": 41.96,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 14.83,
+      "at": "2026-12-24T15:26:34Z"
     }
   }
 }
