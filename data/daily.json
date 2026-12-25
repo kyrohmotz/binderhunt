@@ -14344,6 +14344,16 @@
       "source": "tcgplayer",
       "eur": 14.83,
       "at": "2026-12-24T15:26:34Z"
+    },
+    "2026-12-27": {
+      "id": "sm10-82",
+      "price": 42.49,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 31.93,
+      "at": "2026-12-25T15:28:53Z"
     }
   }
 }
