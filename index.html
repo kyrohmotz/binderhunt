@@ -68,7 +68,7 @@ if (matchMedia("(min-width: 1024px)").matches) {
     if (loadApp.started) return;
     loadApp.started = true;
     function goScripts() {
-      ["css/binder.css", "css/share.css", "css/themes.css", "css/daily.css", "css/related.css"].forEach(function (href) {
+      ["css/binder.css", "css/share.css", "css/themes.css", "css/daily.css"].forEach(function (href) {
         var link = document.createElement("link");
         link.rel = "stylesheet";
         link.href = href;

@@ -25,6 +25,7 @@ assert.match(sw, /"css\/related\.css"/);
 assert.match(html, /js\/related\.js/);
 assert.match(html, /js\/related-ui\.js/);
 assert.match(html, /css\/related\.css/);
+assert.equal((html.match(/css\/related\.css/g) || []).length, 2, "related.css loads from the static link and noscript only");
 assert.doesNotMatch(core, /api\.scrydex\.com|tcgdex\.net|document\.|fetch\(/);
 assert.equal(Related.moneyText(NaN), "");
 assert.equal(Related.moneyText(0), "");
@@ -384,6 +385,62 @@ await shot(desk.page, "related-back-1440");
 await desk.page.locator("#relatedBack").click();
 await desk.page.waitForFunction(() => document.querySelector("#profile [data-profile-id]") && document.querySelector("#profile [data-profile-id]").getAttribute("data-profile-id") === "base1-4");
 note(true, "1440 back stack returns to Charizard");
+
+await desk.page.waitForSelector("#relatedKeep");
+await desk.page.locator("#relatedKeep").scrollIntoViewIfNeeded();
+const huntBeforeKeys = await desk.page.evaluate(() => ({
+  top: typeof topCard === "function" && topCard() && topCard().card ? topCard().card.id : "",
+  wish: Array.isArray(wish) ? wish.map(card => card.id) : [],
+  pinned: !!profilePinned,
+  profileId: profileCard && profileCard.id,
+  keep: !!document.getElementById("relatedKeep"),
+  tab: tab
+}));
+note(huntBeforeKeys.tab === "hunt" && huntBeforeKeys.pinned && huntBeforeKeys.keep && huntBeforeKeys.profileId === "base1-4", "1440 Hunt stays active with the profile open", JSON.stringify(huntBeforeKeys));
+
+await desk.page.locator("#relatedKeep [role='tab'][aria-selected='true']").focus();
+await desk.page.keyboard.press("ArrowRight");
+await sleep(400);
+const afterTabArrow = await desk.page.evaluate(() => ({
+  top: typeof topCard === "function" && topCard() && topCard().card ? topCard().card.id : "",
+  wish: Array.isArray(wish) ? wish.map(card => card.id) : [],
+  pinned: !!profilePinned,
+  profileId: profileCard && profileCard.id,
+  keep: !!document.getElementById("relatedKeep"),
+  selected: (document.querySelector("#relatedKeep [role='tab'][aria-selected='true']") || {}).textContent || "",
+  focus: document.activeElement && document.activeElement.getAttribute("role")
+}));
+note(afterTabArrow.top === huntBeforeKeys.top, "1440 ArrowRight on a Keep hunting tab does not swipe Hunt", huntBeforeKeys.top + " -> " + afterTabArrow.top);
+note(JSON.stringify(afterTabArrow.wish) === JSON.stringify(huntBeforeKeys.wish), "1440 ArrowRight on a Keep hunting tab does not wishlist the Hunt card", JSON.stringify(afterTabArrow.wish));
+note(afterTabArrow.pinned && afterTabArrow.profileId === "base1-4" && afterTabArrow.keep, "1440 ArrowRight on a Keep hunting tab keeps the profile open", JSON.stringify(afterTabArrow));
+note(afterTabArrow.focus === "tab" && afterTabArrow.selected !== "", "1440 ArrowRight on a Keep hunting tab still moves the shelf tab", JSON.stringify(afterTabArrow));
+
+await desk.page.locator("#relatedKeep .related-tile").first().focus();
+await desk.page.keyboard.press("ArrowRight");
+await sleep(400);
+const afterTileArrow = await desk.page.evaluate(() => ({
+  top: typeof topCard === "function" && topCard() && topCard().card ? topCard().card.id : "",
+  wish: Array.isArray(wish) ? wish.map(card => card.id) : [],
+  pinned: !!profilePinned,
+  profileId: profileCard && profileCard.id,
+  keep: !!document.getElementById("relatedKeep"),
+  focusId: document.activeElement && document.activeElement.getAttribute("data-related-id")
+}));
+note(afterTileArrow.top === huntBeforeKeys.top, "1440 ArrowRight on a Keep hunting tile does not swipe Hunt", huntBeforeKeys.top + " -> " + afterTileArrow.top);
+note(JSON.stringify(afterTileArrow.wish) === JSON.stringify(huntBeforeKeys.wish), "1440 ArrowRight on a Keep hunting tile does not wishlist the Hunt card", JSON.stringify(afterTileArrow.wish));
+note(afterTileArrow.pinned && afterTileArrow.profileId === "base1-4" && afterTileArrow.keep, "1440 ArrowRight on a Keep hunting tile keeps the profile open", JSON.stringify(afterTileArrow));
+note(!!afterTileArrow.focusId, "1440 ArrowRight on a Keep hunting tile keeps focus in the rail", JSON.stringify(afterTileArrow));
+
+await desk.page.locator("#relatedKeep .related-tile").first().focus();
+await desk.page.keyboard.press("ArrowLeft");
+await sleep(400);
+const afterTileLeft = await desk.page.evaluate(() => ({
+  top: typeof topCard === "function" && topCard() && topCard().card ? topCard().card.id : "",
+  wish: Array.isArray(wish) ? wish.map(card => card.id) : [],
+  pinned: !!profilePinned,
+  keep: !!document.getElementById("relatedKeep")
+}));
+note(afterTileLeft.top === huntBeforeKeys.top && JSON.stringify(afterTileLeft.wish) === JSON.stringify(huntBeforeKeys.wish) && afterTileLeft.pinned && afterTileLeft.keep, "1440 ArrowLeft on a Keep hunting tile does not swipe Hunt or close the profile", JSON.stringify(afterTileLeft));
 
 await desk.page.evaluate(() => { closeProfile(); showTab("hunt"); });
 await desk.page.waitForSelector("#deck .card");

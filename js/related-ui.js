@@ -225,6 +225,7 @@
     list.onkeydown = event => {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
       event.preventDefault();
+      event.stopPropagation();
       const i = tabs.indexOf(document.activeElement);
       let next = i < 0 ? 0 : i;
       if (event.key === "ArrowRight") next = (i + 1) % tabs.length;
@@ -235,6 +236,38 @@
       if (!tab) return;
       selectShelf(tab.getAttribute("data-related-shelf"), shelves, true);
     };
+  }
+
+  function keepNavKey(key) {
+    return key === "ArrowRight" || key === "ArrowLeft" || key === "Home" || key === "End";
+  }
+
+  function bindKeepKeys() {
+    const host = document.getElementById("relatedKeep");
+    if (!host || host.dataset.relatedKeys === "1") return;
+    host.dataset.relatedKeys = "1";
+    host.addEventListener("keydown", event => {
+      if (!keepNavKey(event.key)) return;
+      const rail = document.getElementById("relatedRail");
+      const tile = event.target && event.target.closest ? event.target.closest(".related-tile") : null;
+      if (tile && rail && rail.contains(tile)) {
+        const tiles = [...rail.querySelectorAll(".related-tile")];
+        const i = tiles.indexOf(tile);
+        let next = i < 0 ? 0 : i;
+        if (event.key === "ArrowRight") next = Math.min(tiles.length - 1, i + 1);
+        else if (event.key === "ArrowLeft") next = Math.max(0, i - 1);
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tiles.length - 1;
+        event.preventDefault();
+        if (tiles[next]) {
+          tiles[next].focus();
+          if (typeof tiles[next].scrollIntoView === "function") {
+            tiles[next].scrollIntoView({ inline: "nearest", block: "nearest" });
+          }
+        }
+      }
+      event.stopPropagation();
+    });
   }
 
   function selectShelf(id, shelves, focusTab) {
@@ -427,6 +460,7 @@
     else if (rest) rest.appendChild(section);
     else marker.appendChild(section);
     bindTabs(shelves);
+    bindKeepKeys();
     selectShelf(active.id, shelves, false);
     lastProfileId = current.id;
   }
