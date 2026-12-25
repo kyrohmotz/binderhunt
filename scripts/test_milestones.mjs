@@ -25,7 +25,7 @@ const css = readFileSync(resolve(root, "css/milestones.css"), "utf8");
 const source = readFileSync(resolve(root, "js/milestones.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/milestones-ui.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-37"/);
+assert.match(sw, /const VERSION = "bh-38"/);
 for (const file of ["js/milestones.js", "js/milestones-ui.js", "css/milestones.css"]) {
   assert.match(sw, new RegExp(file.replace(/[.]/g, "\\.")), file);
 }

@@ -1,0 +1,312 @@
+/* Master-set chase tracker for Pokémon and illustrator browse. */
+
+.chase-strip{
+  margin:8px 0 10px;
+  padding:10px 10px 12px;
+  background:linear-gradient(180deg,#fff 0%,var(--paper-2,#F1F1E4) 100%);
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:18px;
+  box-shadow:3px 3px 0 var(--ink,#1F1F1E);
+  min-width:0;
+  max-width:100%;
+}
+.chase-strip-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+  margin:0 0 8px;
+}
+.chase-strip-title{
+  margin:0;
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:800;
+  font-size:18px;
+  line-height:1.2;
+}
+.chase-pins{
+  display:flex;
+  flex-wrap:nowrap;
+  gap:8px;
+  min-width:0;
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:2px 2px 8px;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+.chase-pin{
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  width:min(220px,78vw);
+  min-width:0;
+  padding:8px;
+  background:#fff;
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:16px;
+  box-shadow:2px 2px 0 var(--ink,#1F1F1E);
+}
+.chase-pin-open{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:4px;
+  min-width:0;
+  min-height:44px;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  text-align:left;
+  color:inherit;
+  font:inherit;
+}
+.chase-pin-name{
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:800;
+  font-size:15px;
+  line-height:1.2;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.chase-pin-kind{
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:11px;
+  letter-spacing:.02em;
+  text-transform:uppercase;
+  color:var(--ink-2,#404241);
+}
+.chase-pin-meta{
+  margin:0;
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:12px;
+  line-height:1.3;
+  font-variant-numeric:tabular-nums;
+}
+.chase-pin-unpin{
+  align-self:flex-start;
+  min-height:36px;
+  padding:0 10px;
+  border:2px solid var(--ink,#1F1F1E);
+  border-radius:999px;
+  background:var(--rose,#F6C9C9);
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:700;
+  font-size:12px;
+}
+.chase-summary{
+  margin:8px 0 10px;
+  padding:12px 10px;
+  background:linear-gradient(180deg,#fff 0%,#fff8fb 100%);
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:18px;
+  box-shadow:3px 3px 0 var(--ink,#1F1F1E);
+  min-width:0;
+  max-width:100%;
+}
+.chase-counts{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  margin:0 0 8px;
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.chase-money{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin:0 0 8px;
+  min-width:0;
+}
+.chase-money-item{
+  min-width:0;
+  padding:8px 6px;
+  background:var(--butter,#F3EDC8);
+  border:2px solid var(--ink,#1F1F1E);
+  border-radius:14px;
+}
+.chase-money-item span{
+  display:block;
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:11px;
+  line-height:1.2;
+  color:var(--ink-2,#404241);
+}
+.chase-money-item b{
+  display:block;
+  margin-top:2px;
+  font-family:Nunito,sans-serif;
+  font-weight:900;
+  font-size:15px;
+  line-height:1.2;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.chase-note{
+  margin:0 0 8px;
+}
+.chase-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+  margin:0;
+}
+.chase-actions .chip{
+  max-width:none;
+  white-space:normal;
+  text-align:center;
+  height:auto;
+  min-height:44px;
+}
+.chase-actions .chip[aria-pressed="true"]{
+  background:var(--rose,#F6C9C9);
+}
+.chase-tools{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  min-width:0;
+  margin:0 0 8px;
+}
+.chase-filters{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  min-width:0;
+}
+.chase-filters .chip{
+  max-width:none;
+}
+.chase-sort{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.chase-sort label{
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:700;
+  font-size:14px;
+}
+.chase-sort select{
+  min-height:44px;
+  max-width:100%;
+  min-width:0;
+  flex:1;
+  padding:0 12px;
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:999px;
+  background:#fff;
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:700;
+  box-shadow:2px 2px 0 var(--ink,#1F1F1E);
+}
+.chase-bar{
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  margin:0 0 8px;
+}
+.chase-bar-track{
+  flex:1;
+  min-width:0;
+  height:12px;
+  display:flex;
+  gap:2px;
+  border:2px solid var(--ink,#1F1F1E);
+  border-radius:999px;
+  overflow:hidden;
+  background:#fff;
+}
+.chase-bar-own,.chase-bar-wish{
+  display:block;
+  height:100%;
+  flex:none;
+}
+.chase-bar-own{background:var(--green-deep,#737863)}
+.chase-bar-wish{background:#C45C68}
+.chase-bar-pct{
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:13px;
+  min-width:36px;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.price-tile.chase-owned{box-shadow:2px 2px 0 var(--ink,#1F1F1E), inset 0 0 0 3px #ABB28D}
+.price-tile.chase-wish{background:#fff7f6;box-shadow:2px 2px 0 var(--ink,#1F1F1E), inset 0 0 0 3px #F6C9C9}
+.price-tile .tile-price.unpriced{
+  font-size:14px;
+  color:var(--ink-2,#404241);
+}
+.price-tile .tile-name,
+.price-tile .fine{
+  white-space:normal;
+  overflow:visible;
+  text-overflow:unset;
+  overflow-wrap:anywhere;
+}
+.chase-mark{
+  align-self:flex-start;
+  margin-top:2px;
+  padding:2px 8px;
+  border:2px solid var(--ink,#1F1F1E);
+  border-radius:999px;
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:11px;
+  line-height:1.2;
+}
+.chase-mark.owned{background:#ABB28D}
+.chase-mark.wish{background:#F6C9C9}
+.chase-actions .chip.go{
+  background:var(--sky,#86DEFF);
+  color:var(--ink,#1F1F1E);
+}
+#binderToast.chase-toast{
+  z-index:80;
+  bottom:calc(132px + env(safe-area-inset-bottom));
+}
+.chase-filters .chip,
+.chase-actions .chip,
+.chase-sort select,
+.chase-pin-open,
+.chase-pin-unpin{
+  scroll-margin-bottom:96px;
+}
+.chase-pin-open:focus-visible,
+.chase-pin-unpin:focus-visible,
+.chase-sort select:focus-visible,
+.chase-actions .chip:focus-visible,
+.chase-filters .chip:focus-visible{
+  outline:3px solid var(--ink,#1F1F1E);
+  outline-offset:3px;
+}
+@media (max-width:420px){
+  .chase-money{grid-template-columns:1fr}
+  .chase-pin{width:min(200px,82vw)}
+}
+@media (min-width:1024px){
+  .chase-money{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  html:not(.motion-on) .chase-pin,
+  html:not(.motion-on) .chase-actions .chip,
+  html:not(.motion-on) .chase-filters .chip{transition:none}
+}

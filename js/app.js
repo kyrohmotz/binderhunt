@@ -4384,13 +4384,14 @@ function illustratorNote(){
   return line + " Cards without an illustrator stay off this shelf.";
 }
 function cardFromBrowse(row){
-  if (!row || !row.id || !(row.price > 0) || !Number.isFinite(row.price)) return null;
+  if (!row || !row.id) return null;
+  const priced = row.price > 0 && Number.isFinite(row.price);
   const setId = row.setId || "";
   return {
     id:row.id, name:row.name || "", set:setName(setId) || setId || "", setId,
     number:row.number || "", img:row.img || "", thumb:row.thumb || "", image:row.image || "", backup:row.backup || "",
     artist:row.artist || "", rarity:"", types:[],
-    variants:[{ key:"recent", label:"Recent", market:row.price }],
+    variants:priced ? [{ key:"recent", label:"Recent", market:row.price }] : [],
     source:row.source || "cache"
   };
 }

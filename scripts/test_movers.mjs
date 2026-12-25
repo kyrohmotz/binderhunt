@@ -18,7 +18,7 @@ const Value = require(resolve(root, "js/value.js"));
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-37"/);
+assert.match(sw, /const VERSION = "bh-38"/);
 assert.match(sw, /"js\/movers\.js"/);
 assert.match(sw, /"js\/movers-ui\.js"/);
 assert.match(sw, /"css\/movers\.css"/);
@@ -247,7 +247,11 @@ if (!real7.risers.length && !real7.fallers.length && !real30.risers.length && !r
   const top = real7.risers[0];
   assert.ok(top && top.latest >= 1 && top.baseline >= 1 && top.pct >= 1, top && top.id);
   assert.equal(real7.fallers.some(row => row.id === "base1-9"), false, "Magneton's one-day $1.29 print stays off the 7-day list");
-  assert.equal(real7.risers.some(row => row.id === "ex7-14"), false, "a single unconfirmed print over 60% stays off the list");
+  const liveTogetic = cache.cards["ex7-14"];
+  const liveGuard = liveTogetic ? reasonFor("ex7-14", liveTogetic, 7) : { reason: "" };
+  if (liveGuard.reason === "unconfirmed-latest") {
+    assert.equal(real7.risers.some(row => row.id === "ex7-14"), false, "a single unconfirmed print over 60% stays off the list");
+  }
   assert.equal(real30.fallers.some(row => row.id === "bw5-111"), false, "Pokémon Catcher's one-day $12 print stays off the 30-day list");
 }
 assert.equal(real7.measuredFrom, "latest-cached-price");

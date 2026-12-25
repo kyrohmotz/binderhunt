@@ -10,8 +10,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
-if (!/const VERSION = "bh-37"/.test(sw)) {
-  console.error("service worker VERSION is not bh-37");
+if (!/const VERSION = "bh-38"/.test(sw)) {
+  console.error("service worker VERSION is not bh-38");
   process.exit(1);
 }
 
@@ -103,7 +103,9 @@ const steps = [
   ["hunt", "() => {}", "() => !!document.querySelector('#deck .card img, #deck .empty-state, #deck .ph')"],
   ["sets", "() => showTab('sets')", "() => !!document.querySelector('#modeSets')"],
   ["pokemon", "() => openBrowse('pokemon', '')", "() => !!document.getElementById('browseFind')"],
+  ["pokemon-chase", "() => openBrowse('pokemon', 'Pikachu')", "() => !!document.getElementById('browseTitle') && !!document.getElementById('chaseSort')"],
   ["illustrators", "() => openBrowse('illustrator', '')", "() => !!document.getElementById('browseFind')"],
+  ["artist-chase", "() => openBrowse('illustrator', 'Mitsuhiro Arita')", "() => !!document.getElementById('browseTitle') && !!document.getElementById('chaseSort')"],
   ["binders", "() => showTab('binders')", "() => !!document.getElementById('openDeals')"],
   ["deals", "() => openDeals('shelf')", "() => !!document.getElementById('dealsTitle')"],
   ["movers", "() => openMovers()", "() => !!document.getElementById('moversTitle')"],
