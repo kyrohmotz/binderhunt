@@ -154,7 +154,7 @@ page.on("response", res => {
 });
 await page.addInitScript(boot);
 await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-await page.waitForFunction(() => window.BinderBrowse && typeof meta !== "undefined" && meta.ready && meta.complete);
+await page.waitForFunction(() => window.BinderBrowse && window.BinderChaseUI && typeof meta !== "undefined" && meta.ready && meta.complete && typeof scrydex !== "undefined" && scrydex.ready);
 
 const problems = [];
 function note(ok, name, extra) {
@@ -162,8 +162,11 @@ function note(ok, name, extra) {
 }
 
 await page.evaluate(cards => {
+  const bag = JSON.parse(JSON.stringify(cards));
   browseBuildStarted = true;
-  browseIndex = BinderBrowse.buildIndex(cards);
+  scrydex = { ready: true, cards: bag };
+  window.__bhChaseCards = JSON.parse(JSON.stringify(cards));
+  browseIndex = BinderBrowse.buildIndex(bag);
   browseReady = true;
 }, fixture);
 
@@ -296,8 +299,11 @@ const afterMouse = await page.evaluate(() => ({ pile: pile.length, wish: wish.so
 note(afterMouse.wish || afterMouse.pile < before, "mouse swipe moves the card", JSON.stringify(afterMouse));
 
 await page.evaluate(cards => {
+  const bag = JSON.parse(JSON.stringify(cards));
   browseBuildStarted = true;
-  browseIndex = BinderBrowse.buildIndex(cards);
+  scrydex = { ready: true, cards: bag };
+  window.__bhChaseCards = JSON.parse(JSON.stringify(cards));
+  browseIndex = BinderBrowse.buildIndex(bag);
   browseReady = true;
   filters = blankFilters();
   filters.names = ["Pikachu"];
@@ -390,12 +396,12 @@ await page.locator("#browseFind").press("ArrowDown");
 await page.locator("#browseFind").press("Enter");
 await page.waitForFunction(() => (document.getElementById("browseTitle") || {}).textContent === "Pikachu");
 const pikaPrices = await page.locator(".tile-price").allInnerTexts();
-note(pikaPrices.length === 2 && pikaPrices[0] === "$12.50" && pikaPrices[1] === "$4.00", "Pikachu prices sort high to low and skip the zero", JSON.stringify(pikaPrices));
+note(pikaPrices.length === 3 && pikaPrices[0] === "$12.50" && pikaPrices[1] === "$4.00" && pikaPrices[2] === "No price yet", "Pikachu prices sort high to low and keep the unpriced card last", JSON.stringify(pikaPrices));
 
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForFunction(() => document.getElementById("browseTitle") && document.getElementById("browseTitle").textContent === "Pikachu");
 box = await edges();
-note(box.doc <= box.vw + 1 && box.tiles.length === 2 && box.tiles.every(tile => tile.left >= -1 && tile.right <= box.vw + 1) && inside(box.back, box.vw) && inside(box.swipe, box.vw), "1440 shelf stays inside the screen", JSON.stringify(box));
+note(box.doc <= box.vw + 1 && box.tiles.length === 3 && box.tiles.every(tile => tile.left >= -1 && tile.right <= box.vw + 1) && inside(box.back, box.vw) && inside(box.swipe, box.vw), "1440 shelf stays inside the screen", JSON.stringify(box));
 await page.evaluate(() => { if (wide()) paintSide(); });
 const side = await page.locator("#profile [data-side='browse'] #profileTitle").innerText();
 note(side === "Pikachu", "desktop side panel names the shelf", side);
