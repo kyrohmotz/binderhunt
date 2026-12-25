@@ -85,14 +85,14 @@ async function show(filters) {
 }
 
 const pikachu = {
-  id: "base4-4",
+  id: "zz-under10-pika",
   name: "Pikachu",
   setId: "base4",
   rarity: "Rare Holo",
   types: ["Lightning"],
   img: "https://assets.tcgdex.net/en/base/base4/4/high.webp",
   thumb: "https://assets.tcgdex.net/en/base/base4/4/low.webp",
-  variants: [{ market: 4 }]
+  variants: [{ key: "normal", market: 4 }]
 };
 
 await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });

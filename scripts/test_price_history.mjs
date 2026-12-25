@@ -18,7 +18,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const file = JSON.parse(readFileSync(resolve(root, "data/price-history.json"), "utf8"));
 
-assert.match(sw, /const VERSION = "bh-36"/);
+assert.match(sw, /const VERSION = "bh-37"/);
 assert.match(sw, /"js\/price-history\.js"/);
 assert.match(sw, /"data\/price-history\.json"/);
 assert.match(sw, /data\/price-history\.json/);
@@ -73,9 +73,9 @@ assert.doesNotMatch(dense.summary, /NaN|undefined|\$0(?:\.00)?\b/);
 
 const sparsePacked = file.cards["ex15-98"].holofoil;
 const sparse = History.present(History.unpack(sparsePacked), { money });
-assert.equal(sparse.status, "tracking");
+assert.equal(sparse.status, "ready");
 assert.equal(sparse.tracking, true);
-assert.equal(sparse.moves["7d"], null);
+assert.ok(sparse.moves["7d"] && sparse.moves["7d"].dir === "flat");
 assert.equal(sparse.moves["30d"], null);
 assert.equal(sparse.moves["90d"], null);
 assert.match(sparse.summary, /^Tracking since Oct 16, 2026/);
@@ -301,7 +301,7 @@ try {
     const thin = await profileFacts(page);
     note(!sparseHits.length, size.name + " sparse no Scrydex API");
     note(/Tracking since Oct 16, 2026/.test(thin.text), size.name + " tracking since", thin.note + " | " + thin.text.slice(0, 240));
-    note(thin.chips.length === 3 && thin.chips.every(chip => !/%|↑|↓|NaN/.test(chip.text)), size.name + " sparse chips stay blank", JSON.stringify(thin.chips));
+    note(thin.chips.length === 3 && /7d/.test(thin.chips[0].text) && /0%/.test(thin.chips[0].text) && thin.chips.slice(1).every(chip => !/%|↑|↓|NaN/.test(chip.text)), size.name + " sparse chips stay blank", JSON.stringify(thin.chips));
     note(!badMoney(thin.text), size.name + " sparse no NaN or $0");
     note(!thin.clipped.length, size.name + " sparse nothing clipped", thin.clipped.join(", "));
     note(thin.chart || /Tracking since/.test(thin.text), size.name + " sparse shows the points");
