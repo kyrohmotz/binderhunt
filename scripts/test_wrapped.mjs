@@ -129,6 +129,52 @@ assert.equal(/\$0(?:\.00)?\b/.test(blob), false);
 assert.match(blob, /2026/);
 assert.match(blob, /Charizard|Umbreon|Pikachu|collection|Owned/i);
 assert.ok(recapSlides.some(slide => slide.id === "chase"), "seeded recap keeps the 2027 chase slide");
+
+const mewtwoMove = Wrapped.historyMove("base1-10", history, cache.cards["base1-10"]);
+assert.equal(mewtwoMove, null, "Mewtwo's standard holofoil fell, so Shadowless is not the gainer");
+const charizardMove = Wrapped.historyMove("base1-4", history, cache.cards["base1-4"]);
+assert.ok(charizardMove && charizardMove.delta >= 0.01, "Charizard's standard holofoil climbed");
+assert.equal(charizardMove.variant, "unlimitedHolofoil");
+assert.notEqual(recap.gainer && recap.gainer.name, "Mewtwo", "Price first does not credit Mewtwo's Shadowless climb");
+if (recap.gainer) assert.notEqual(recap.gainer.delta, 154.88);
+
+const specialtyOnly = {
+  name: "Mewtwo",
+  history: [
+    { d: "2026/09/21", v: "unlimitedHolofoil", m: 92.88 },
+    { d: "2026/12/19", v: "unlimitedHolofoil", m: 80.31 },
+    { d: "2026/09/21", v: "unlimitedShadowlessHolofoil", m: 280.10 },
+    { d: "2026/12/19", v: "unlimitedShadowlessHolofoil", m: 434.98 },
+    { d: "2026/09/21", v: "firstEditionShadowlessHolofoil", m: 300 },
+    { d: "2026/12/19", v: "firstEditionShadowlessHolofoil", m: 480 }
+  ]
+};
+assert.equal(Wrapped.historyMove("base1-10", null, specialtyOnly), null, "a down standard printing ignores Shadowless and 1st Edition jumps");
+
+const flatStandard = {
+  name: "Mewtwo",
+  history: [
+    { d: "2026/09/21", v: "unlimitedHolofoil", m: 80.31 },
+    { d: "2026/12/19", v: "unlimitedHolofoil", m: 80.31 },
+    { d: "2026/09/21", v: "unlimitedShadowlessHolofoil", m: 280.10 },
+    { d: "2026/12/19", v: "unlimitedShadowlessHolofoil", m: 434.98 }
+  ]
+};
+assert.equal(Wrapped.historyMove("flat-1", null, flatStandard), null, "a flat standard printing ignores a Shadowless climb");
+
+const standardClimb = {
+  name: "Charizard",
+  history: [
+    { d: "2026/09/22", v: "unlimitedHolofoil", m: 944.53 },
+    { d: "2026/12/21", v: "unlimitedHolofoil", m: 1019.67 },
+    { d: "2026/11/05", v: "firstEditionShadowlessHolofoil", m: 1000 },
+    { d: "2026/12/21", v: "firstEditionShadowlessHolofoil", m: 500 }
+  ]
+};
+const standardMove = Wrapped.historyMove("base1-4", null, standardClimb);
+assert.ok(standardMove && Math.abs(standardMove.delta - 75.14) < 0.001);
+assert.equal(standardMove.variant, "unlimitedHolofoil");
+
 console.log("wrapped math ok", {
   slides: recapSlides.map(slide => slide.id),
   owned: recap.ownedTotal,

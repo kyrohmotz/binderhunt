@@ -286,21 +286,83 @@
     return { baseline: first.value, latest: last.value, delta: delta, pct: pct, from: first.t, to: last.t };
   }
 
+  /* Same headline pick as BinderRawPrice: unlimited / normal / holofoil
+     first, then 1st Edition, Shadowless, reverse, cosmos, or cracked-ice
+     only when no common printing exists. Oddball rows stay last. */
+  function localPrintingTier(name) {
+    const key = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!key || /jumbo|oversize|metal|stamp|signed|autograph|misprint|miscut|error/.test(key)) return 2;
+    if (!/normal|holo|foil|reverse|edition|unlimited|shadowless|cosmos|cracked|ereader/.test(key)) return 2;
+    if (/firstedition|1stedition|shadowless|reverse|cracked|cosmos|nonereader/.test(key)) return 1;
+    if (/unlimited|normal|holo|foil/.test(key)) return 0;
+    return 1;
+  }
+
+  function localEditionPremium(name) {
+    const key = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!key || localPrintingTier(name) === 2) return false;
+    return /firstedition|1stedition|shadowless/.test(key);
+  }
+
+  function localHeadlineBeats(next, prev) {
+    if (!next || !(next.latest > 0) || !next.variant) return false;
+    if (!prev) return true;
+    const nextTier = localPrintingTier(next.variant);
+    const prevTier = localPrintingTier(prev.variant);
+    if (localEditionPremium(next.variant) && prevTier === 0 && next.latest <= prev.latest) return false;
+    if (localEditionPremium(prev.variant) && nextTier === 0 && prev.latest <= next.latest) return true;
+    if (nextTier !== prevTier) return nextTier < prevTier;
+    if (next.latest !== prev.latest) return next.latest < prev.latest;
+    const nextPoints = next.points > 0 ? next.points : 0;
+    const prevPoints = prev.points > 0 ? prev.points : 0;
+    if (nextPoints !== prevPoints) return nextPoints > prevPoints;
+    return String(next.variant) < String(prev.variant);
+  }
+
+  function headlineBeats(next, prev) {
+    const R = lib("raw-price.js", "BinderRawPrice");
+    if (R && typeof R.headlineBeats === "function") return R.headlineBeats(next, prev);
+    return localHeadlineBeats(next, prev);
+  }
+
+  function pickHeadline(rows) {
+    let best = null;
+    (Array.isArray(rows) ? rows : []).forEach(row => {
+      if (!row || !row.variant || !(row.latest >= 0.01)) return;
+      const candidate = { variant: row.variant, latest: row.latest, points: row.points > 0 ? row.points : 0 };
+      if (headlineBeats(candidate, best)) best = candidate;
+    });
+    return best;
+  }
+
+  function moveForPoints(points, H) {
+    const move90 = H && typeof H.windowMove === "function" ? H.windowMove(points, 90) : null;
+    if (move90 && move90.dir === "up" && move90.delta >= 0.01) {
+      return { baseline: move90.baseline, latest: move90.latest, delta: move90.delta, pct: move90.pct };
+    }
+    return seriesMove(points);
+  }
+
   function historyMove(id, historyFile, rec) {
     const H = lib("price-history.js", "BinderPriceHistory");
     const packedCards = historyFile && historyFile.cards && typeof historyFile.cards === "object" ? historyFile.cards : null;
     if (H && packedCards && packedCards[id] && typeof packedCards[id] === "object") {
       const variants = packedCards[id];
-      let best = null;
+      const rows = [];
+      const pointsByVariant = {};
       Object.keys(variants).forEach(variant => {
         const points = typeof H.unpack === "function" ? H.unpack(variants[variant]) : [];
-        const move90 = typeof H.windowMove === "function" ? H.windowMove(points, 90) : null;
-        const move = move90 && move90.dir === "up" && move90.delta >= 0.01
-          ? { baseline: move90.baseline, latest: move90.latest, delta: move90.delta, pct: move90.pct }
-          : seriesMove(points);
-        if (move && (!best || move.delta > best.delta)) best = move;
+        if (!points.length) return;
+        const last = points[points.length - 1];
+        if (!last || !(last.value >= 0.01)) return;
+        pointsByVariant[variant] = points;
+        rows.push({ variant: variant, latest: last.value, points: points.length });
       });
-      if (best) return best;
+      const headline = pickHeadline(rows);
+      if (headline && pointsByVariant[headline.variant]) {
+        const move = moveForPoints(pointsByVariant[headline.variant], H);
+        return move ? Object.assign({ variant: headline.variant }, move) : null;
+      }
     }
     if (rec && Array.isArray(rec.history) && rec.history.length >= 2) {
       const byVariant = new Map();
@@ -315,12 +377,17 @@
         }
         list.push({ t: 0, value: price });
       });
-      let best = null;
-      byVariant.forEach(list => {
-        const move = seriesMove(list);
-        if (move && (!best || move.delta > best.delta)) best = move;
+      const rows = [];
+      byVariant.forEach((list, variant) => {
+        const last = list[list.length - 1];
+        if (last && last.value >= 0.01) rows.push({ variant: variant, latest: last.value, points: list.length });
       });
-      return best;
+      const R = lib("raw-price.js", "BinderRawPrice");
+      const quoted = R && typeof R.headline === "function" ? R.headline(rec) : null;
+      const headline = quoted && quoted.variant ? { variant: quoted.variant } : pickHeadline(rows);
+      if (!headline || !byVariant.has(headline.variant)) return null;
+      const move = seriesMove(byVariant.get(headline.variant));
+      return move ? Object.assign({ variant: headline.variant }, move) : null;
     }
     return null;
   }
@@ -1139,6 +1206,7 @@
     readCounter: readCounter,
     note: note,
     collect: collect,
+    historyMove: historyMove,
     slidesFrom: slidesFrom,
     summaryLines: summaryLines,
     open: open,
