@@ -1,0 +1,290 @@
+/* Binder Page Ideas. Scoped so swipe deck, profile, and binder views stay untouched. */
+
+.page-ideas-entry{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-width:0;
+  max-width:100%;
+  margin:10px 0 12px;
+  padding:12px;
+  background:linear-gradient(180deg,#fff 0%,#F4C6D7 140%);
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:18px;
+  box-shadow:3px 3px 0 var(--ink,#1F1F1E);
+}
+.page-ideas-entry-copy{
+  min-width:0;
+  flex:1 1 auto;
+}
+.page-ideas-entry-title{
+  margin:0;
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:800;
+  font-size:20px;
+  line-height:1.15;
+}
+.page-ideas-entry .fine{
+  margin:4px 0 0;
+}
+.page-ideas-entry .chip{
+  flex:none;
+  max-width:none;
+}
+.page-ideas-sheet .page-ideas-card{
+  width:min(100%,760px);
+  max-width:100%;
+  max-height:min(88vh,860px);
+}
+.page-ideas-sheet .sheet-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+}
+.page-ideas-sheet .sheet-body{
+  min-width:0;
+  overflow-x:hidden;
+}
+.page-ideas-lead{
+  margin:0 0 10px;
+}
+.page-ideas-themes{
+  display:flex;
+  flex-wrap:nowrap;
+  gap:8px;
+  min-width:0;
+  max-width:100%;
+  margin:0 0 10px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:2px 2px 8px;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+.page-ideas-theme{
+  flex:none;
+}
+.page-ideas-theme{
+  display:inline-flex;
+  flex-direction:row;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  max-width:100%;
+  min-height:44px;
+  padding:6px 10px;
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:999px;
+  background:#fff;
+  box-shadow:2px 2px 0 var(--ink,#1F1F1E);
+  text-align:left;
+  color:inherit;
+  font:inherit;
+}
+.page-ideas-theme.on{
+  background:var(--page-cover,#F4C6D7);
+}
+.page-ideas-theme b{
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:800;
+  font-size:14px;
+  line-height:1.2;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.page-ideas-theme .fine{
+  display:none;
+}
+.page-ideas-swatch{
+  width:18px;
+  height:18px;
+  border-radius:999px;
+  border:2px solid var(--ink,#1F1F1E);
+  background:var(--page-cover,#F4C6D7);
+}
+.page-ideas-budgets{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  min-width:0;
+  margin:0 0 10px;
+}
+.page-ideas-budgets .chip{
+  max-width:100%;
+}
+.page-ideas-summary{
+  margin:0 0 10px;
+  padding:10px;
+  background:linear-gradient(180deg,#fff 0%,var(--paper-2,#F1F1E4) 100%);
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:16px;
+  min-width:0;
+}
+.page-ideas-money{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  min-width:0;
+}
+.page-ideas-money-item{
+  min-width:0;
+}
+.page-ideas-money-item span{
+  display:block;
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:11px;
+  color:var(--ink-2,#404241);
+}
+.page-ideas-money-item b{
+  display:block;
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:800;
+  font-size:15px;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+}
+.page-ideas-pool,.page-ideas-note{
+  margin:8px 0 0;
+}
+.page-ideas-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  min-width:0;
+  width:min(100%,420px);
+  max-width:100%;
+  margin:0 auto 12px;
+}
+.page-ideas-tile{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:4px;
+  min-width:0;
+  min-height:44px;
+  padding:6px;
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:14px;
+  background:#fff;
+  box-shadow:2px 2px 0 var(--ink,#1F1F1E);
+  color:inherit;
+  font:inherit;
+  text-align:left;
+}
+.page-ideas-tile .art{
+  display:block;
+  width:100%;
+  aspect-ratio:63/88;
+  overflow:hidden;
+  border-radius:8px;
+  background:var(--paper-2,#F1F1E4);
+}
+.page-ideas-tile .art img,
+.page-ideas-tile .art .cardback{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.page-ideas-name{
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:800;
+  font-size:12px;
+  line-height:1.2;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.page-ideas-price{
+  align-self:flex-start;
+  max-width:100%;
+  padding:2px 7px;
+  border-radius:999px;
+  border:1.5px solid var(--ink,#1F1F1E);
+  background:var(--butter,#F3EDC8);
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:11px;
+  line-height:1.3;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.page-ideas-price.unpriced{
+  background:var(--paper-2,#F1F1E4);
+  color:var(--ink-2,#404241);
+}
+.page-ideas-badge{
+  position:absolute;
+  top:8px;
+  left:8px;
+  max-width:calc(100% - 16px);
+  padding:2px 6px;
+  border-radius:999px;
+  border:1.5px solid var(--ink,#1F1F1E);
+  background:#fff;
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:10px;
+  line-height:1.2;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.page-ideas-tile.is-owned .page-ideas-badge{background:#CBE8C8}
+.page-ideas-tile.is-wish .page-ideas-badge{background:#F4C6D7}
+.page-ideas-tile.is-empty{
+  justify-content:center;
+  align-items:center;
+  min-height:120px;
+  background:var(--paper-2,#F1F1E4);
+  box-shadow:none;
+}
+.page-ideas-empty-slot{
+  font-family:Nunito,sans-serif;
+  font-weight:800;
+  font-size:11px;
+  color:var(--ink-2,#404241);
+  text-align:center;
+}
+.page-ideas-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  min-width:0;
+  margin:0 0 8px;
+}
+.page-ideas-actions .chip{
+  max-width:100%;
+}
+@media (max-width:420px){
+  .page-ideas-entry{
+    flex-wrap:wrap;
+  }
+  .page-ideas-money-item b{font-size:13px}
+  .page-ideas-name{font-size:11px}
+  .page-ideas-grid{gap:6px}
+}
+@media (min-width:1024px){
+  .page-ideas-sheet .page-ideas-card{
+    left:50%;
+    right:auto;
+    bottom:auto;
+    top:50%;
+    transform:translate(-50%,-50%);
+    width:min(760px,calc(100vw - 48px));
+    max-height:min(88vh,840px);
+    border-bottom:2.5px solid var(--ink,#1F1F1E);
+    border-radius:22px;
+  }
+  .page-ideas-grid{
+    width:min(100%,480px);
+  }
+}

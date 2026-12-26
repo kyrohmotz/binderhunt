@@ -19,7 +19,7 @@ const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const core = readFileSync(resolve(root, "js/chase.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/chase-ui.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-38"/);
+assert.match(sw, /const VERSION = "bh-39"/);
 assert.match(sw, /"js\/chase\.js"/);
 assert.match(sw, /"js\/chase-ui\.js"/);
 assert.match(sw, /"css\/chase\.css"/);
