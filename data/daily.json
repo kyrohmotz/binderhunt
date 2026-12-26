@@ -14354,6 +14354,16 @@
       "source": "tcgplayer",
       "eur": 31.93,
       "at": "2026-12-25T15:28:53Z"
+    },
+    "2026-12-28": {
+      "id": "bw8-135",
+      "price": 90.91,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 48.67,
+      "at": "2026-12-26T14:41:03Z"
     }
   }
 }
