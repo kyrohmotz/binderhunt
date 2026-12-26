@@ -10,8 +10,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
-if (!/const VERSION = "bh-38"/.test(sw)) {
-  console.error("service worker VERSION is not bh-38");
+if (!/const VERSION = "bh-39"/.test(sw)) {
+  console.error("service worker VERSION is not bh-39");
   process.exit(1);
 }
 
