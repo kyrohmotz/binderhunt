@@ -756,7 +756,7 @@
     let goal = `<p class="milestone-done">Every trophy on the shelf is yours.</p>`;
     if (next) goal = nextHtml(next);
     else if (model && model.pending) goal = `<p class="milestone-done">More trophies show up as the rest of your hunt loads.</p>`;
-    return `<section class="milestone-shelf" aria-labelledby="milestoneTitle"><div class="milestone-head"><p class="milestone-kicker">Trophy shelf</p><h2 id="milestoneTitle" class="milestone-title">Milestones</h2></div>${badges}${goal}</section>`;
+    return `<section class="milestone-shelf" aria-labelledby="milestoneTitle"><div class="milestone-head"><p class="milestone-kicker">Trophy shelf</p><h2 id="milestoneTitle" class="milestone-title">Milestones</h2></div>${badges}${goal}<button type="button" class="milestone-wrapped" data-open-wrapped>Your 2026 Wrapped</button></section>`;
   }
 
   return {
