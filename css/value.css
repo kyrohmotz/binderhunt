@@ -7,6 +7,8 @@
 .value-wish{background:linear-gradient(180deg,#fff 40%,#fdeeee)}
 .value-trade{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,#fff 30%,#e7f6fc)}
 .value-trade .go{margin:0;align-self:flex-start}
+.value-wrapped{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,#fff 20%,#F6C9C9 100%)}
+.value-wrapped .go{margin:0;align-self:flex-start}
 .value-empty{text-align:left;background:var(--butter)}
 .value-empty p{margin:6px 0 0}
 .value-empty .go{margin:12px 0 0}

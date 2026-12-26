@@ -102,7 +102,8 @@
       ? `<p class="fine">A right swipe saves a card, and Got it! marks one you own. Both totals show up here.</p>`
       : `<p class="fine">Raw near-mint prices, in US dollars, from the cached history. Estimates, not financial advice.</p>`;
     const trade = `<section class="value-card value-trade"><h3 class="value-h">Trade Check</h3><p class="fine">Compare what you give and what you get. Card-show vendor credit is one tap away.</p><button class="go" type="button" id="openTradeCheck">Trade Check</button></section>`;
-    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}${trade}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
+    const wrapped = `<section class="value-card value-wrapped" aria-labelledby="wrappedCardTitle"><p class="eyebrow">Year in review</p><h3 class="value-h" id="wrappedCardTitle">Your 2026 Wrapped</h3><p class="fine">A pastel recap of the cards, prices, and chase already saved in this browser.</p><button class="go" type="button" data-open-wrapped>Open Wrapped</button></section>`;
+    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}${wrapped}${trade}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
   }
 
   function summary(data) {

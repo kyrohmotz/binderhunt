@@ -973,6 +973,7 @@ function setOwned(card, on, origin){
     ownedSetById.delete(id);
   }
   logEvent("own", id, { on:!!on });
+  if (on) noteWrapped("own");
   let msgs = [];
   if (on && ownedNeedsSeed) pendingCelebrate.push({ card, prior });
   else if (on) msgs = collectNewCompletions(card, prior);
@@ -3217,6 +3218,7 @@ function fly(dir, from){
     if (settings.sound) playTone(320);
     announce("Passed " + card.name + ".");
   }
+  noteWrapped("swipe");
   undoStack.push({ card, dir, addedWish, addedBinder, binderId: binder && binder.id });
   if (undoStack.length > 20) undoStack.shift();
   const idx = pile.indexOf(card);
@@ -3283,6 +3285,38 @@ function undo(){
   announce("Brought " + last.card.name + " back.");
   renderDeck();
 }
+function noteWrapped(kind){
+  try {
+    const key = "bh.wrapped.v1";
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { raw = null; }
+    const data = raw && raw.v === 1 && typeof raw === "object" ? raw : { v:1, year:2026, swipes:0, saves:0, owns:0, since:Date.now() };
+    if (!data.since) data.since = Date.now();
+    if (kind === "swipe") data.swipes = (Number(data.swipes) || 0) + 1;
+    else if (kind === "save") data.saves = (Number(data.saves) || 0) + 1;
+    else if (kind === "own") data.owns = (Number(data.owns) || 0) + 1;
+    else return;
+    localStorage.setItem(key, JSON.stringify({ v:1, year:2026, swipes:Math.max(0, Math.floor(data.swipes) || 0), saves:Math.max(0, Math.floor(data.saves) || 0), owns:Math.max(0, Math.floor(data.owns) || 0), since:data.since }));
+  } catch (e) {}
+}
+let wrappedAssets = null;
+function openBinderWrapped(from){
+  const start = () => {
+    if (window.BinderWrapped && typeof BinderWrapped.open === "function") BinderWrapped.open({ returnFocus: from || document.activeElement });
+  };
+  if (window.BinderWrapped) { start(); return; }
+  if (!wrappedAssets) {
+    wrappedAssets = loadStyle("css/wrapped.css").then(() => loadScript("js/wrapped.js"));
+  }
+  wrappedAssets.then(start).catch(() => { wrappedAssets = null; });
+}
+window.openBinderWrapped = openBinderWrapped;
+document.addEventListener("click", event => {
+  const btn = event.target && event.target.closest ? event.target.closest("[data-open-wrapped]") : null;
+  if (!btn) return;
+  event.preventDefault();
+  openBinderWrapped(btn);
+});
 function addWish(card){
   if (wish.some(w => w.id === card.id)) return false;
   wish.push(snapshot(card));
@@ -3290,6 +3324,7 @@ function addWish(card){
   saveWish();
   logEvent("save", card.id);
   rememberWatch(card);
+  noteWrapped("save");
   return true;
 }
 function addToBinder(binder, card){
@@ -3335,7 +3370,7 @@ function markProfile(dialog){
   }
 }
 function outsideModal(){
-  return ["filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","onboard","dropPrompt","showcase"].some(id => {
+  return ["filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","onboard","dropPrompt","showcase"].some(id => {
     const el = document.getElementById(id);
     return el && !el.hidden;
   });
@@ -3361,7 +3396,8 @@ function blocking(){
   const budget = document.getElementById("budgetSheet");
   const importing = document.getElementById("importSheet");
   const trade = document.getElementById("tradeSheet");
-  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
+  const wrapped = document.getElementById("wrappedSheet");
+  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
 }
 function keepSwipeFocus(trigger){
   const box = document.getElementById("hapticSwitch");
