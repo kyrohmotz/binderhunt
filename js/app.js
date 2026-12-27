@@ -9071,6 +9071,7 @@ window.addEventListener("deviceorientation", e => {
 }, { passive:true });
 const ONBOARD_KEY = "bh.onboard.v1";
 let onboardAssets = null;
+let bhOnboardPending = false;
 function loadOnboard(){
   try {
     const raw = JSON.parse(localStorage.getItem(ONBOARD_KEY) || "null");
@@ -9138,9 +9139,11 @@ function ensureOnboard(){
 }
 function openOnboard(mode){
   ensureLabelFont();
+  if ((mode || "first") === "first") bhOnboardPending = true;
   ensureOnboard().then(api => {
     if (api && typeof api.open === "function") api.open(mode || "first");
-  }).catch(() => { onboardAssets = null; });
+    else bhOnboardPending = false;
+  }).catch(() => { onboardAssets = null; bhOnboardPending = false; });
 }
 function skipOnboard(){
   if (window.BinderOnboard && typeof BinderOnboard.skip === "function") BinderOnboard.skip();
@@ -9375,7 +9378,10 @@ function bootPwa(){
 restart(receivedShareAtOpen && filtersMissingAtOpen ? { skipFilterWrite:true } : undefined);
 const deepId = new URLSearchParams(location.search).get("card");
 const shareView = window.BinderShare ? BinderShare.readQuery(location.search) : null;
-if (!deepId && !shareView && firstVisitHunt()) openOnboard("first");
+if (!deepId && !shareView && firstVisitHunt()) {
+  bhOnboardPending = true;
+  openOnboard("first");
+}
 countPage();
 bootPwa();
 if (deepId && !shareView) hydrate({ id:deepId }).then(card => { if (card && !card.digital) openProfile(card); }).catch(() => announce("That card link didn't load."));

@@ -232,6 +232,54 @@ async function openPage(width, height, boot) {
   await context.close();
 }
 
+async function assertHuntReady(page, label) {
+  await page.waitForSelector("#onboard", { state: "hidden" });
+  const dropHidden = await page.locator("#dropPrompt").isHidden();
+  note(dropHidden, label + " leaves Daily Drop hidden");
+  await page.waitForSelector("#deck .card", { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const save = document.getElementById("save");
+    const drop = document.getElementById("dropPrompt");
+    return save && !save.disabled && drop && drop.hidden && typeof blocking === "function" && !blocking();
+  });
+  const before = await page.evaluate(() => topCard() && topCard().card ? topCard().card.name : "");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(name => {
+    const wish = JSON.parse(localStorage.getItem("binderhuntWish") || "[]");
+    return wish.some(card => card && card.name === name);
+  }, before);
+  const after = await page.evaluate(() => ({
+    dropHidden: document.getElementById("dropPrompt").hidden,
+    saveDisabled: document.getElementById("save").disabled,
+    wish: JSON.parse(localStorage.getItem("binderhuntWish") || "[]").map(card => card.name)
+  }));
+  note(after.dropHidden && !after.saveDisabled && after.wish.includes(before), label + " lands on a swipeable Hunt deck", JSON.stringify(after));
+}
+
+{
+  const { context, page, errors } = await openPage(390, 844);
+  await page.waitForSelector("#onboard:not([hidden])");
+  note(await page.locator("#dropPrompt").isHidden(), "Daily Drop stays hidden while Start your hunt is open");
+  await page.click("#onboardSkip");
+  await assertHuntReady(page, "Skip on a true first visit");
+  note(!errors.length, "no console errors after first-visit skip", errors.slice(0, 4).join(" | "));
+  await context.close();
+}
+
+{
+  const { context, page, errors } = await openPage(390, 844);
+  await page.waitForSelector("#onboard:not([hidden])");
+  note(await page.locator("#dropPrompt").isHidden(), "Daily Drop stays hidden before finishing onboarding");
+  await page.click("#onboardNext");
+  await page.waitForSelector("[data-era-choice='any']");
+  await page.click("#onboardNext");
+  await page.waitForSelector("[data-budget-choice='any']");
+  await page.click("#onboardNext");
+  await assertHuntReady(page, "Start hunting on a true first visit");
+  note(!errors.length, "no console errors after first-visit finish", errors.slice(0, 4).join(" | "));
+  await context.close();
+}
+
 {
   const { context, page } = await openPage(390, 844, `localStorage.setItem("binderhuntWish", JSON.stringify([{id:"base1-4",name:"Charizard"}]));`);
   await page.waitForFunction(() => typeof firstVisitHunt === "function");

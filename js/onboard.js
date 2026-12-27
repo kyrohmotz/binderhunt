@@ -425,6 +425,7 @@
     }
     if (typeof syncActs === "function") syncActs();
     try { document.dispatchEvent(new CustomEvent("bh-onboard-closed")); } catch (e) {}
+    try { bhOnboardPending = false; } catch (e) {}
   }
 
   function open(nextMode) {
@@ -449,11 +450,12 @@
   }
 
   function skip() {
+    if (mode !== "retake") {
+      saveRecord({ done: true, skipped: true, favorites: [], eraChoice: "any", budgetChoice: "any", era: "", budget: "", at: Date.now() });
+      if (typeof countEvent === "function") countEvent("onboard-skip");
+    }
     close();
-    if (mode === "retake") return;
-    saveRecord({ done: true, skipped: true, favorites: [], eraChoice: "any", budgetChoice: "any", era: "", budget: "", at: Date.now() });
-    if (typeof countEvent === "function") countEvent("onboard-skip");
-    if (typeof maybeInstallHint === "function") maybeInstallHint();
+    if (mode !== "retake" && typeof maybeInstallHint === "function") maybeInstallHint();
   }
 
   async function finish() {

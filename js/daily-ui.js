@@ -641,9 +641,15 @@
     }
   }
 
-  function maybePrompt() {
+  function firstVisitPending() {
+    if (typeof firstVisitHunt === "function" && firstVisitHunt()) return true;
+    if (typeof bhOnboardPending !== "undefined" && bhOnboardPending) return true;
     const onboard = document.getElementById("onboard");
-    if (onboard && !onboard.hidden) return;
+    return !!(onboard && !onboard.hidden);
+  }
+
+  function maybePrompt() {
+    if (firstVisitPending()) return;
     if (new URLSearchParams(location.search).get("card")) return;
     const prompt = document.getElementById("dropPrompt");
     if (!prompt || !prompt.hidden) return;
@@ -771,6 +777,5 @@
     }
   }, 1000);
   paintDailyBadge();
-  const onboard = document.getElementById("onboard");
-  if (!onboard || onboard.hidden) maybePrompt();
+  if (!firstVisitPending()) maybePrompt();
 })();
