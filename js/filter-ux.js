@@ -1279,6 +1279,8 @@ function refineZero(deck, report) {
     install: install,
     refreshCount: refreshCount,
     previewZero: previewZero,
-    loosen: loosen
+    loosen: loosen,
+    ensureCensus: ensureCensus,
+    getCensus: function () { return censusCards.slice(); }
   };
 });

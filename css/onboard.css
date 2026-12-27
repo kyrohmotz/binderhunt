@@ -1,0 +1,56 @@
+/* Start your hunt: first-visit cards. Shared dialog chrome stays in index.html. */
+
+.onboard-card{
+  width:min(520px,100%);
+}
+.onboard-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin:12px 0;
+}
+.onboard-tile{
+  width:100%;
+  min-height:52px;
+  border-radius:18px;
+  padding:10px 8px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  text-align:center;
+  line-height:1.15;
+}
+.onboard-tile b{
+  font-family:var(--display);
+  font-size:16px;
+}
+.onboard-tile.on .fine,
+.onboard-tile[aria-pressed="true"] .fine{color:inherit}
+.onboard-eras,
+.onboard-budget{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.onboard-eras .onboard-tile,
+.onboard-budget .onboard-tile{
+  min-height:64px;
+}
+.onboard-count{
+  margin:4px 0 8px;
+  font-family:var(--display);
+  font-weight:700;
+  font-size:15px;
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+#onboardFavCount{margin:10px 0 0}
+@media (max-width:389px){
+  .onboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  html:not(.motion-on) .onboard-tile,
+  html:not(.motion-on) .huntpick.pop{animation:none !important;transition:none !important}
+}
+html.reduce .onboard-tile,
+html.reduce .huntpick.pop{animation:none !important;transition:none !important}

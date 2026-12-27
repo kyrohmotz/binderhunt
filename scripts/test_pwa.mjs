@@ -87,7 +87,7 @@ const server = http.createServer((req, res) => {
   };
   if (rel === "sw.js" && swVersion) {
     let text = body.toString("utf8");
-    const marker = 'const VERSION = "bh-40"';
+    const marker = 'const VERSION = "bh-41"';
     if (!text.includes(marker)) {
       res.writeHead(500, { "Content-Type": "text/plain" });
       res.end("sw.js VERSION marker missing");
@@ -248,7 +248,6 @@ try {
     const { context, page, errors } = await freshPage(390, 844, baseBoot + `
       localStorage.setItem("binderhuntWish", "[]");
       localStorage.setItem("bh.binders.v1", JSON.stringify({discoveryId:"",binders:[]}));
-      localStorage.setItem("bh.pwa.v1", JSON.stringify({swipes:12}));
     `);
     await page.goto(home, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#onboard:not([hidden])");
