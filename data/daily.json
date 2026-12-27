@@ -14364,6 +14364,16 @@
       "source": "tcgplayer",
       "eur": 48.67,
       "at": "2026-12-26T14:41:03Z"
+    },
+    "2026-12-29": {
+      "id": "xy12-12",
+      "price": 19.48,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 18.96,
+      "at": "2026-12-27T15:04:46Z"
     }
   }
 }
