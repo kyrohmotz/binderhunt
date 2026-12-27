@@ -27,7 +27,7 @@ const source = readFileSync(resolve(root, "js/wrapped.js"), "utf8");
 const valueUi = readFileSync(resolve(root, "js/value-ui.js"), "utf8");
 const milestones = readFileSync(resolve(root, "js/milestones.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-40"/);
+assert.match(sw, /const VERSION = "bh-41"/);
 assert.match(sw, /"js\/wrapped\.js"/);
 assert.match(sw, /"css\/wrapped\.css"/);
 assert.equal(html.includes("js/wrapped.js"), false, "wrapped stays out of the first script list");
@@ -222,11 +222,17 @@ async function waitServer() {
   throw new Error("local server did not start");
 }
 
+const nyToday = (() => {
+  const bag = {};
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).forEach(part => { bag[part.type] = part.value; });
+  return bag.year + "-" + bag.month + "-" + bag.day;
+})();
+
 const quiet = `
   localStorage.setItem("bh.onboard.v1", JSON.stringify({done:true,skipped:true}));
   localStorage.setItem("bh.filters.v3", JSON.stringify({set:"",rarities:[],era:"",type:"",names:[],min:null,max:null,pricePreset:"",graded:false}));
   localStorage.setItem("bh.settings.v1", JSON.stringify({sound:false,haptics:false,reduce:"on",currency:"USD"}));
-  localStorage.setItem("bh.daily.v1", JSON.stringify({v:1,current:0,best:0,lastPlayed:"",prompted:"2026-12-26",days:{}}));
+  localStorage.setItem("bh.daily.v1", JSON.stringify({v:1,current:0,best:0,lastPlayed:"",prompted:"${nyToday}",days:{}}));
 `;
 
 const seededBoot = quiet + `

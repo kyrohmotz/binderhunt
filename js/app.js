@@ -1,6 +1,16 @@
 try {
   if (navigator.serviceWorker && navigator.serviceWorker.controller && navigator.onLine === false) navigator.serviceWorker.controller.postMessage("bh-offline");
 } catch (e) {}
+const huntStorageAtOpen = (() => {
+  const dump = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      dump[key] = localStorage.getItem(key);
+    }
+  } catch (e) {}
+  return { getItem(key){ return Object.prototype.hasOwnProperty.call(dump, key) ? dump[key] : null; } };
+})();
 const AFFILIATE = { tcgplayer:{ params:{} }, ebay:{ params:{} }, cardmarket:{ params:{} } };
 const CHASE = ["Special illustration rare","Illustration rare","Hyper rare","Mega Hyper Rare","Secret Rare","Shiny Ultra Rare","Shiny rare VMAX","Holo Rare VMAX","Holo Rare VSTAR","Radiant Rare","Amazing Rare"];
 const VINTAGE_RARITIES = ["Rare Holo","Holo Rare","Rare Holo LV.X","Rare PRIME","LEGEND","Classic Collection","Shiny rare","Ultra Rare"];
@@ -112,6 +122,8 @@ let mixOrder = [];
 let nameOrder = 0;
 const mixBags = new Map();
 const namePages = new Map();
+const favoritePages = new Map();
+let favoriteTurn = 0;
 let bulkCursor = 0;
 let gradedCursor = 0;
 let priceLane = 0;
@@ -1942,6 +1954,31 @@ async function pullNames(names){
   });
   return n;
 }
+async function pullFavorites(){
+  const names = huntFavorites();
+  const pending = names.filter(n => favoritePages.get(n) !== 0);
+  if (!pending.length) return 0;
+  const species = pending[favoriteTurn % pending.length];
+  const page = favoritePages.get(species) || 1;
+  let list = [];
+  try {
+    list = await getJson(TCGDEX + "/cards?name=" + encodeURIComponent("like:" + species) + "&pagination:page=" + page + "&pagination:itemsPerPage=100", { hunt:true });
+  } catch (e) {
+    if (isBusyError(e)) throw e;
+    favoritePages.set(species, 0);
+    return 0;
+  }
+  if (!Array.isArray(list) || !list.length) { favoritePages.set(species, 0); return 0; }
+  favoritePages.set(species, list.length < 100 ? 0 : page + 1);
+  let n = 0;
+  shuffle(list).forEach(c => {
+    if (!c || !c.id || !safeImg(c.image) || seen.has(c.id) || isDigital({ id:c.id })) return;
+    if (discoveryBinder() && savedIds().has(c.id)) { seen.add(c.id); return; }
+    pushBrief(c);
+    n++;
+  });
+  return n;
+}
 async function pullMix(){
   if (mixExhausted) return 0;
   if (!meta.sets.length) { mixExhausted = true; return 0; }
@@ -2192,6 +2229,13 @@ async function pullMore(){
     const n = await pullNames(filters.names);
     if (!n && namesExhausted()) feedExhausted = true;
     return n;
+  }
+  if (!(filters.names || []).length && huntFavorites().length) {
+    favoriteTurn++;
+    if (favoriteTurn % 3 === 0) {
+      const mixed = await pullFavorites();
+      if (mixed) return mixed;
+    }
   }
   if (filters.artist) {
     const n = pullCachedArtist(filters.artist);
@@ -2608,8 +2652,8 @@ function restart(opts){
   if (!(opts && opts.skipFilterWrite)) saveFilters();
   pile = []; briefs = []; seen = new Set(); matched = 0; pageNo = 1; queryDone = false;
   openingOrder = []; openingCursor = 0; openingDone = false; chasePage = 1; chaseDone = false; bulkCursor = 0; gradedCursor = 0;
-  mixTurn = 0; mixCursor = 0; mixExhausted = false; mixOrder = []; nameOrder = 0; nameCacheDone = false;
-  mixBags.clear(); namePages.clear(); setPools.clear(); bulkBags.clear();
+  mixTurn = 0; mixCursor = 0; mixExhausted = false; mixOrder = []; nameOrder = 0; nameCacheDone = false; favoriteTurn = 0;
+  mixBags.clear(); namePages.clear(); favoritePages.clear(); setPools.clear(); bulkBags.clear();
   priceLane = 0; priceOrigin = 1; pricePage = 1; priceWrapped = false; laneOrder = null; laneStates = null; setWalk = null;
   feedExhausted = false; holdFeed = false; tailCursor = 0; tailDone = false;
   streamDone = false; paused = false; pumpError = ""; catalogBusy = false; busyStrike = 0; busyUntil = 0; clearTimeout(busyRenderTimer); effort = 0; loading = false; searchStarted = Date.now(); lastFound = Date.now();
@@ -4308,6 +4352,7 @@ function openFilter(kind, anchor){
     <section class="filter-sec" id="filter-pokemon"><h3>Pokémon</h3><div id="pokeHost"></div><button class="chip" type="button" id="browsePokemon">Browse Pokémon</button></section>
     ${illustratorsListed() ? `<section class="filter-sec" id="filter-illustrator"><h3>Illustrator</h3><p class="fine" id="illustratorFine"></p><button class="chip" type="button" id="browseIllustrators">Browse illustrators</button></section>` : ""}
     <section class="filter-sec" id="filter-graded"><h3>Graded</h3><button type="button" class="huntpick" id="gradedToggle">Graded prices only</button><p class="fine">Uses cached graded prices. Leave this off and every raw card stays in the hunt.</p></section>
+    <button class="chip" type="button" id="retuneHunt">Retune my hunt</button>
     <button class="chip" type="button" id="sheetClear">Clear all filters</button>`;
   const gemSheet = document.getElementById("gemSheetToggle");
   if (gemSheet) gemSheet.onclick = () => { popBtn(gemSheet); setGemMode(!filters.gem); };
@@ -4391,6 +4436,8 @@ function openFilter(kind, anchor){
   const illustratorFine = document.getElementById("illustratorFine");
   if (illustratorFine) illustratorFine.textContent = illustratorNote();
   document.getElementById("sheetClear").onclick = () => clearAllFilters();
+  const retuneHunt = document.getElementById("retuneHunt");
+  if (retuneHunt) retuneHunt.onclick = () => { closeSheet("filterSheet"); openOnboard("retake"); };
   drawPokemonFilter(document.getElementById("pokeHost"));
   drawSetChoices();
   openSheet("filterSheet", anchor || document.getElementById("openFilters"));
@@ -8795,7 +8842,7 @@ function openSettingsPanel(){
     <label class="field">Currency<select id="setCur"><option value="USD">US dollars</option><option value="EUR">Cardmarket euros</option></select></label>
     <button class="chip" id="openImport" type="button">Import collection</button>
     <p class="fine">Bring in a Collectr, TCGplayer, or other CSV. Nothing is saved until you confirm.</p>
-    <button class="chip" id="retakeOnboard" type="button">Retake the hunt quiz</button>
+    <button class="chip" id="retakeOnboard" type="button">Retune my hunt</button>
     <h2>About</h2>
     <p class="fine">BinderHunt is not affiliated with Pokémon, Nintendo, Creatures, or GAME FREAK. There is no account. Wishlists, binders, price alerts, the monthly budget, owned marks, filters, settings, and the daily streak stay in this browser.</p>
     <p class="fine">A public hit counter records page views, one visit a day, and a few actions, including playing the daily drop. It sets no cookies and sends no identifier, and it stays off when Do Not Track is on.</p>
@@ -8920,6 +8967,8 @@ document.addEventListener("keydown", e => {
     const showcase = document.getElementById("showcase");
     if (showcase && !showcase.hidden) { closeShowcase(); return; }
     if (menu && !menu.hidden) { closeMenu(); return; }
+    const onboardLayer = document.getElementById("onboard");
+    if (onboardLayer && !onboardLayer.hidden) { skipOnboard(); return; }
     const budgetSheet = document.getElementById("budgetSheet");
     const budgetWasOpen = budgetSheet && !budgetSheet.hidden;
     const tradeSheet = document.getElementById("tradeSheet");
@@ -9021,12 +9070,7 @@ window.addEventListener("deviceorientation", e => {
   });
 }, { passive:true });
 const ONBOARD_KEY = "bh.onboard.v1";
-let onboardStep = 1;
-let onboardMode = "first";
-let onboardPicks = new Set();
-let onboardCustom = [];
-let onboardEra = "";
-let onboardBudget = "";
+let onboardAssets = null;
 function loadOnboard(){
   try {
     const raw = JSON.parse(localStorage.getItem(ONBOARD_KEY) || "null");
@@ -9034,151 +9078,73 @@ function loadOnboard(){
   } catch (e) {}
   return null;
 }
-function saveOnboard(data){
-  try { localStorage.setItem(ONBOARD_KEY, JSON.stringify(data)); } catch (e) {}
-}
-function namesFromOnboard(){
+function huntFavorites(){
+  const saved = loadOnboard();
+  if (!saved || saved.done !== true || saved.skipped) return [];
+  const list = Array.isArray(saved.favorites) ? saved.favorites : [];
   const names = [];
-  onboardPicks.forEach(id => {
-    const pick = HUNT_PICKS.find(p => p.id === id);
-    if (pick) pick.names.forEach(n => { if (!names.some(x => sameName(x, n))) names.push(n); });
+  list.forEach(item => {
+    const name = cleanMon(item);
+    if (name && !names.some(have => sameName(have, name)) && names.length < 3) names.push(name);
   });
-  onboardCustom.forEach(n => { if (!names.some(x => sameName(x, n))) names.push(n); });
-  return names.slice(0, 24);
+  return names;
 }
-function renderOnboard(){
-  const title = document.getElementById("onboardTitle");
-  const sub = document.getElementById("onboardSub");
-  const step = document.getElementById("onboardStep");
-  const body = document.getElementById("onboardBody");
-  const back = document.getElementById("onboardBack");
-  const next = document.getElementById("onboardNext");
-  back.hidden = onboardStep === 1;
-  if (onboardStep === 1) {
-    step.textContent = "1 of 2";
-    title.textContent = "Who are you hunting for?";
-    sub.textContent = "Pick a few. You can change this anytime.";
-    next.textContent = "Next";
-    body.innerHTML = `<div class="searchrow"><input id="obFind" type="search" placeholder="e.g. Pikachu" aria-label="Search a Pokémon"></div><div class="suggest" id="obSuggest"></div><div class="huntpicks">${HUNT_PICKS.map(p => `<button type="button" class="huntpick ${onboardPicks.has(p.id) ? "on" : ""}" aria-pressed="${onboardPicks.has(p.id) ? "true" : "false"}" data-ob="${p.id}">${esc(p.label)}</button>`).join("")}${onboardCustom.map(n => `<button type="button" class="huntpick on" aria-pressed="true" data-obx="${esc(n)}">${esc(n)}</button>`).join("")}</div>`;
-    body.querySelectorAll("[data-ob]").forEach(btn => btn.onclick = () => {
-      popBtn(btn);
-      const id = btn.dataset.ob;
-      if (onboardPicks.has(id)) onboardPicks.delete(id); else onboardPicks.add(id);
-      const on = onboardPicks.has(id);
-      btn.classList.toggle("on", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-    body.querySelectorAll("[data-obx]").forEach(btn => btn.onclick = () => {
-      popBtn(btn);
-      onboardCustom = onboardCustom.filter(n => !sameName(n, btn.dataset.obx));
-      renderOnboard();
-    });
-    const find = document.getElementById("obFind");
-    const addCustom = name => {
-      const preset = HUNT_PICKS.find(p => sameName(p.label, name) || (p.names.length === 1 && sameName(p.names[0], name)));
-      if (preset) onboardPicks.add(preset.id);
-      else if (!onboardCustom.some(n => sameName(n, name))) onboardCustom.push(name);
-      renderOnboard();
-    };
-    find.oninput = () => {
-      const q = cleanMon(find.value);
-      const box = document.getElementById("obSuggest");
-      if (!q) { box.innerHTML = ""; return; }
-      const hits = MON_LIST.filter(n => n.toLowerCase().includes(q.toLowerCase())).slice(0, 6);
-      const exact = hits.some(n => sameName(n, q));
-      box.innerHTML = hits.map(n => `<button type="button" class="huntpick" data-add="${esc(n)}">${esc(n)}</button>`).join("") + (exact ? "" : `<button type="button" class="huntpick" data-add="${esc(q)}">Hunt ${esc(q)}</button>`);
-      box.querySelectorAll("[data-add]").forEach(btn => btn.onclick = () => { popBtn(btn); addCustom(btn.dataset.add); });
-    };
-    find.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const name = cleanMon(find.value); if (name) addCustom(name); } };
-    find.focus();
-  } else {
-    step.textContent = "2 of 2";
-    title.textContent = "Favorite era?";
-    sub.textContent = "And a budget, if you have one.";
-    next.textContent = "Start hunting";
-    const eras = [{ id:"", label:"All of it" }].concat(ERA_GROUPS);
-    const budgets = [{ id:"", label:"Any" }, { id:"under10", label:"Under $10" }, { id:"mid", label:"$10–50" }, { id:"high", label:"$50+" }];
-    body.innerHTML = `<div class="huntpicks">${eras.map(g => `<button type="button" class="huntpick ${onboardEra === g.id ? "on" : ""}" aria-pressed="${onboardEra === g.id ? "true" : "false"}" data-era="${esc(g.id)}">${esc(g.label)}</button>`).join("")}</div><p class="fine">Budget</p><div class="huntpicks">${budgets.map(g => `<button type="button" class="huntpick ${onboardBudget === g.id ? "on" : ""}" aria-pressed="${onboardBudget === g.id ? "true" : "false"}" data-budget="${esc(g.id)}">${esc(g.label)}</button>`).join("")}</div>`;
-    body.querySelectorAll("[data-era]").forEach(btn => btn.onclick = () => {
-      popBtn(btn);
-      onboardEra = btn.dataset.era || "";
-      body.querySelectorAll("[data-era]").forEach(other => {
-        const on = other === btn;
-        other.classList.toggle("on", on);
-        other.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-    });
-    body.querySelectorAll("[data-budget]").forEach(btn => btn.onclick = () => {
-      popBtn(btn);
-      onboardBudget = btn.dataset.budget || "";
-      body.querySelectorAll("[data-budget]").forEach(other => {
-        const on = other === btn;
-        other.classList.toggle("on", on);
-        other.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-    });
+function firstVisitHunt(){
+  const saved = loadOnboard();
+  if (saved && saved.done) return false;
+  const store = huntStorageAtOpen;
+  try {
+    const wishRaw = JSON.parse(store.getItem("binderhuntWish") || "[]");
+    if (Array.isArray(wishRaw) && wishRaw.some(card => card && card.id)) return false;
+  } catch (e) {}
+  try {
+    const binders = JSON.parse(store.getItem("bh.binders.v1") || "null");
+    if (binders && Array.isArray(binders.binders) && binders.binders.length) return false;
+  } catch (e) {}
+  try {
+    const owned = JSON.parse(store.getItem("bh.owned.v1") || "null");
+    const ids = Array.isArray(owned) ? owned : (owned && Array.isArray(owned.ids) ? owned.ids : []);
+    if (ids.length) return false;
+  } catch (e) {}
+  try {
+    const filtersRaw = JSON.parse(store.getItem("bh.filters.v3") || "null");
+    if (filtersRaw && typeof filtersRaw === "object") {
+      if (filtersRaw.set || filtersRaw.type || filtersRaw.era || filtersRaw.artist || filtersRaw.gem || filtersRaw.graded || filtersRaw.pricePreset) return false;
+      if (filtersRaw.min != null || filtersRaw.max != null) return false;
+      if (Array.isArray(filtersRaw.names) && filtersRaw.names.length) return false;
+      if (Array.isArray(filtersRaw.rarities) && filtersRaw.rarities.length) return false;
+    }
+  } catch (e) {}
+  try {
+    const pwa = JSON.parse(store.getItem("bh.pwa.v1") || "null");
+    if (pwa && Number(pwa.swipes) > 0) return false;
+  } catch (e) {}
+  try {
+    const log = JSON.parse(store.getItem("bh.log.v1") || "null");
+    if (log && Array.isArray(log.events) && log.events.length) return false;
+  } catch (e) {}
+  try {
+    const wrapped = JSON.parse(store.getItem("bh.wrapped.v1") || "null");
+    if (wrapped && (Number(wrapped.swipes) > 0 || Number(wrapped.saves) > 0 || Number(wrapped.owns) > 0)) return false;
+  } catch (e) {}
+  return true;
+}
+function ensureOnboard(){
+  if (window.BinderOnboard) return Promise.resolve(window.BinderOnboard);
+  if (!onboardAssets) {
+    onboardAssets = loadStyle("css/onboard.css").then(() => loadScript("js/onboard.js")).then(() => window.BinderOnboard);
   }
+  return onboardAssets;
 }
 function openOnboard(mode){
   ensureLabelFont();
-  const saved = loadOnboard() || {};
-  onboardMode = mode || "first";
-  onboardStep = 1;
-  if (onboardMode === "retake") {
-    onboardPicks = new Set(Array.isArray(saved.picks) ? saved.picks : []);
-    onboardCustom = Array.isArray(saved.custom) ? saved.custom.map(cleanMon).filter(Boolean) : [];
-    onboardEra = typeof saved.era === "string" ? saved.era : "";
-    onboardBudget = typeof saved.budget === "string" ? saved.budget : "";
-  } else {
-    onboardPicks = new Set();
-    onboardCustom = [];
-    onboardEra = "";
-    onboardBudget = "";
-  }
-  const opener = document.activeElement;
-  if (opener && opener !== document.body && !document.getElementById("onboard").contains(opener)) onboardOpener = opener;
-  document.getElementById("onboard").hidden = false;
-  renderOnboard();
-  syncInert();
-}
-function closeOnboard(){
-  document.getElementById("onboard").hidden = true;
-  const back = onboardOpener;
-  onboardOpener = null;
-  syncInert();
-  if (back && back.isConnected && typeof back.focus === "function") back.focus();
-  else if (deck) deck.focus();
-  syncActs();
+  ensureOnboard().then(api => {
+    if (api && typeof api.open === "function") api.open(mode || "first");
+  }).catch(() => { onboardAssets = null; });
 }
 function skipOnboard(){
-  closeOnboard();
-  if (onboardMode === "retake") return;
-  saveOnboard({ done:true, skipped:true, picks:[], custom:[], era:"", budget:"", at:Date.now() });
-  countEvent("onboard-skip");
-  maybeInstallHint();
+  if (window.BinderOnboard && typeof BinderOnboard.skip === "function") BinderOnboard.skip();
 }
-function finishOnboard(){
-  if (onboardStep === 1) { onboardStep = 2; renderOnboard(); return; }
-  const names = namesFromOnboard();
-  dropHeldFilters();
-  filters = blankFilters();
-  filters.names = names;
-  filters.era = onboardEra || "";
-  filters.pricePreset = onboardBudget || "";
-  saveOnboard({ done:true, skipped:!names.length && !filters.era && !filters.pricePreset, picks:[...onboardPicks], custom:onboardCustom.slice(), era:filters.era, budget:filters.pricePreset, at:Date.now() });
-  closeOnboard();
-  if (onboardMode !== "retake") countEvent("onboard-done");
-  restart();
-  const bits = [];
-  if (names.length) bits.push(namesLabel());
-  if (filters.era) bits.push(eraLabel(filters.era));
-  if (filters.pricePreset) bits.push(priceLabel());
-  announce(bits.length ? "Hunting " + bits.join(" · ") + ". The chips up top can change it." : "A mixed hunt. The chips up top can narrow it.");
-  maybeInstallHint();
-}
-document.getElementById("onboardSkip").onclick = skipOnboard;
-document.getElementById("onboardBack").onclick = () => { onboardStep = 1; renderOnboard(); };
-document.getElementById("onboardNext").onclick = finishOnboard;
 receivedShareAtOpen = !!(window.BinderShare && typeof BinderShare.readQuery === "function" && BinderShare.readQuery(location.search));
 try {
   ownedMissingAtOpen = localStorage.getItem(OWNED_KEY) == null;
@@ -9409,8 +9375,7 @@ function bootPwa(){
 restart(receivedShareAtOpen && filtersMissingAtOpen ? { skipFilterWrite:true } : undefined);
 const deepId = new URLSearchParams(location.search).get("card");
 const shareView = window.BinderShare ? BinderShare.readQuery(location.search) : null;
-const returning = wish.length > 0 || binderState.binders.length > 0;
-if (!deepId && !shareView && !returning && !(loadOnboard() || {}).done) openOnboard("first");
+if (!deepId && !shareView && firstVisitHunt()) openOnboard("first");
 countPage();
 bootPwa();
 if (deepId && !shareView) hydrate({ id:deepId }).then(card => { if (card && !card.digital) openProfile(card); }).catch(() => announce("That card link didn't load."));

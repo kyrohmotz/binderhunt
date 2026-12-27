@@ -723,6 +723,7 @@
     const orig = skip.onclick;
     skip.onclick = () => { orig(); noteArrival(); };
   }
+  document.addEventListener("bh-onboard-closed", noteArrival);
   if (typeof fly === "function") {
     const origFly = fly;
     fly = function (dir, from) {
