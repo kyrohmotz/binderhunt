@@ -74,7 +74,7 @@ if (matchMedia("(min-width: 1024px)").matches) {
         link.href = href;
         document.head.appendChild(link);
       });
-      ["js/art.js", "js/binder-turn.js", "js/card-inspect.js", "js/gems.js", "js/share.js", "js/themed-binders.js", "js/raw-price.js", "js/browse.js", "js/chase.js", "js/related.js", "js/set-progress.js", "js/set-market.js", "js/fake-check.js", "js/app.js", "js/chase-ui.js", "js/related-ui.js", "js/filter-ux.js", "js/daily-core.js", "js/daily-ui.js", "js/page-ideas.js", "js/page-ideas-ui.js"].forEach(function (src) {
+      ["js/art.js", "js/binder-turn.js", "js/card-inspect.js", "js/gems.js", "js/share.js", "js/themed-binders.js", "js/raw-price.js", "js/browse.js", "js/chase.js", "js/related.js", "js/set-progress.js", "js/set-market.js", "js/fake-check.js", "js/app.js", "js/chase-ui.js", "js/related-ui.js", "js/filter-ux.js", "js/reasons.js", "js/daily-core.js", "js/daily-ui.js", "js/page-ideas.js", "js/page-ideas-ui.js"].forEach(function (src) {
         var s = document.createElement("script");
         s.src = src;
         s.async = false;
@@ -581,7 +581,7 @@ h2,h3{font-family:var(--display);font-weight:700;line-height:1.2}
   .discovery{margin:6px 16px 0}
   #viewHunt{min-height:0;container-type:size;container-name:hunt}
   .hunt-align{--card-h:min(76vh,760px,calc(100cqh - 248px));display:flex;flex-direction:column;align-items:center;flex:1 1 auto;min-height:0;width:min(100%,calc(var(--card-h) * 63 / 88));margin-inline:auto}
-  .hunt-align .chipbar,.hunt-align .cardsearch,.hunt-align .countline,.hunt-align .gem-lead,.hunt-align .discovery,.deckcap,#viewHunt .actions{width:var(--deck-w,100%);max-width:100%;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
+  .hunt-align .chipbar,.hunt-align .cardsearch,.hunt-align .countline,.hunt-align .gem-lead,.hunt-align .discovery,.reason-row,.deckcap,#viewHunt .actions{width:var(--deck-w,100%);max-width:100%;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
   .hunt-align .chips{width:100%;padding-left:0;padding-right:0}
   .hunt-cluster{display:flex;flex-direction:column;justify-content:center;align-items:center;flex:1 1 auto;min-height:0;min-width:0;width:100%;padding:2px 0 10px}
   .deck-slot{display:flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:0;width:100%;max-height:var(--card-h)}
@@ -1056,6 +1056,7 @@ html.reduce .book .sleeve .cardhit,html.reduce .showcase-card{transform:none !im
 <link rel="stylesheet" href="css/chase.css">
 <link rel="stylesheet" href="css/page-ideas.css">
 <link rel="stylesheet" href="css/filter-ux.css">
+<link rel="stylesheet" href="css/reasons.css">
 <link rel="stylesheet" href="css/price-watch.css">
 <link rel="stylesheet" href="css/import.css">
 <noscript>

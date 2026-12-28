@@ -1,0 +1,50 @@
+/* Why this card chips sit under the deck, above the caption.
+   They stay off the card art and the headline price, and they do
+   not take pointer events so swipe gestures keep the card. */
+
+.reason-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  width:min(100%,420px);
+  margin:6px auto 0;
+  padding:0 10px;
+  min-height:0;
+  pointer-events:none;
+}
+.reason-row[hidden]{display:none !important}
+.reason-chip{
+  display:inline-flex;
+  align-items:center;
+  max-width:100%;
+  min-height:24px;
+  padding:2px 8px;
+  border:2px solid var(--ink);
+  border-radius:999px;
+  background:var(--butter);
+  color:var(--ink);
+  font-family:var(--display);
+  font-weight:700;
+  font-size:12px;
+  line-height:1.25;
+  box-shadow:2px 2px 0 var(--ink);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  pointer-events:none;
+}
+.reason-favorite{background:var(--rose)}
+.reason-chase{background:var(--tan)}
+.reason-artist{background:var(--sage)}
+.reason-dex{background:var(--sky)}
+.reason-wishset{background:var(--paper-2)}
+.reason-era{background:var(--butter)}
+.reason-budget{background:var(--green);color:var(--ink)}
+@media (min-width:1024px){
+  .reason-row{width:var(--deck-w,100%);margin:6px 0 0;padding:0}
+}
+@media (prefers-reduced-motion:reduce){
+  html:not(.motion-on) .reason-chip{animation:none !important;transition:none !important}
+}
+html.reduce .reason-chip{animation:none !important;transition:none !important}

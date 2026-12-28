@@ -20,7 +20,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const css = readFileSync(resolve(root, "css/onboard.css"), "utf8");
 const source = readFileSync(resolve(root, "js/onboard.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-41"/);
+assert.match(sw, /const VERSION = "bh-42"/);
 assert.match(sw, /"js\/onboard\.js"/);
 assert.match(sw, /"css\/onboard\.css"/);
 assert.equal(html.includes("js/onboard.js"), false, "onboarding stays out of the first script list");
