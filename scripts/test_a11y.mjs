@@ -10,8 +10,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
-if (!/const VERSION = "bh-43"/.test(sw)) {
-  console.error("service worker VERSION is not bh-43");
+if (!/const VERSION = "bh-44"/.test(sw)) {
+  console.error("service worker VERSION is not bh-44");
   process.exit(1);
 }
 
@@ -106,7 +106,8 @@ const steps = [
   ["pokemon-chase", "() => openBrowse('pokemon', 'Pikachu')", "() => !!document.getElementById('browseTitle') && !!document.getElementById('chaseSort')"],
   ["illustrators", "() => openBrowse('illustrator', '')", "() => !!document.getElementById('browseFind')"],
   ["artist-chase", "() => openBrowse('illustrator', 'Mitsuhiro Arita')", "() => !!document.getElementById('browseTitle') && !!document.getElementById('chaseSort')"],
-  ["binders", "() => showTab('binders')", "() => !!document.getElementById('openDeals')"],
+  ["binders", "() => showTab('binders')", "() => !!document.getElementById('openDeals') && !!document.getElementById('openSecondLook')"],
+  ["second-look", "() => openSecondLook()", "() => !!document.getElementById('secondLookTitle')"],
   ["deals", "() => openDeals('shelf')", "() => !!document.getElementById('dealsTitle')"],
   ["movers", "() => openMovers()", "() => !!document.getElementById('moversTitle')"],
   ["plan", "() => openPlan()", "() => !!document.querySelector('.plan-title, .plan-head, #planTitle')"],
