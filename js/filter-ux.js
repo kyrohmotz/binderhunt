@@ -1090,7 +1090,7 @@ function refineZero(deck, report) {
     const spec = liveFilters();
     const rows = book.presets.map(preset => {
       const on = sameFilters(preset.filters, spec);
-      return `<li class="preset-row"><span class="preset-name">${esc(preset.name)}</span><button type="button" class="chip${on ? " on" : ""}" data-apply-preset="${esc(preset.id)}" aria-pressed="${on ? "true" : "false"}">Use</button><button type="button" class="chip" data-delete-preset="${esc(preset.id)}" aria-label="${esc("Delete " + preset.name)}">Delete</button></li>`;
+      return `<li class="preset-row"><span class="preset-name">${esc(preset.name)}</span><button type="button" class="chip${on ? " on" : ""}" data-apply-preset="${esc(preset.id)}" aria-pressed="${on ? "true" : "false"}" aria-label="${esc("Use " + preset.name)}">Use</button><button type="button" class="chip" data-delete-preset="${esc(preset.id)}" aria-label="${esc("Delete " + preset.name)}">Delete</button></li>`;
     }).join("");
     section.innerHTML = `<h3>Saved filters</h3><div class="filter-preset-save"><label class="field">Name<input id="presetName" type="text" maxlength="40" autocomplete="off" placeholder="Name these filters" enterkeyhint="done" aria-label="Name these filters"></label><button type="button" class="chip" id="presetSave">Save filters</button></div><p class="fine" id="presetNote" role="status"></p><ul class="filter-presets" id="presetList">${rows}</ul>`;
     const input = section.querySelector("#presetName");

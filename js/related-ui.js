@@ -165,7 +165,7 @@
     const priceBit = price
       ? `<span class="related-price">${esc(price)}</span>`
       : `<span class="related-price missing">Price soon</span>`;
-    return `<button type="button" class="related-tile" data-related-id="${esc(row.id)}" aria-label="${esc((row.name || "Card") + (price ? ", " + price : "") + (set ? ", " + set : ""))}">
+    return `<button type="button" class="related-tile" data-related-id="${esc(row.id)}">
       <span class="related-art">${img}${savedMark(row.id, wished, owned)}</span>
       <span class="related-copy">
         <b class="related-name">${esc(row.name || "Card")}</b>

@@ -154,7 +154,7 @@ page.on("response", res => {
 });
 await page.addInitScript(boot);
 await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-await page.waitForFunction(() => window.BinderBrowse && window.BinderChaseUI && typeof meta !== "undefined" && meta.ready && meta.complete && typeof scrydex !== "undefined" && scrydex.ready);
+await page.waitForFunction(() => window.BinderBrowse && typeof openBrowse === "function" && typeof meta !== "undefined" && meta.ready && meta.complete && typeof scrydex !== "undefined" && scrydex.ready);
 
 const problems = [];
 function note(ok, name, extra) {

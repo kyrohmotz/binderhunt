@@ -17,15 +17,18 @@ const Related = require(resolve(root, "js/related.js"));
 
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
+const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/related.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-42"/);
+assert.match(sw, /const VERSION = "bh-43"/);
 assert.match(sw, /"js\/related\.js"/);
 assert.match(sw, /"js\/related-ui\.js"/);
 assert.match(sw, /"css\/related\.css"/);
-assert.match(html, /js\/related\.js/);
-assert.match(html, /js\/related-ui\.js/);
-assert.match(html, /css\/related\.css/);
-assert.equal((html.match(/css\/related\.css/g) || []).length, 2, "related.css loads from the static link and noscript only");
+assert.equal(html.includes("js/related.js"), false, "related stays off the first paint");
+assert.equal(html.includes("js/related-ui.js"), false, "related ui stays off the first paint");
+assert.equal(html.includes("css/related.css"), false, "related css stays off the first paint");
+assert.match(app, /js\/related\.js/);
+assert.match(app, /js\/related-ui\.js/);
+assert.match(app, /css\/related\.css/);
 assert.doesNotMatch(core, /api\.scrydex\.com|tcgdex\.net|document\.|fetch\(/);
 assert.equal(Related.moneyText(NaN), "");
 assert.equal(Related.moneyText(0), "");
@@ -242,7 +245,7 @@ async function openPage(width, height) {
   });
   await page.addInitScript(boot);
   await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => window.BinderRelated && window.BinderRelatedUI && typeof openProfile === "function");
+  await page.waitForFunction(() => typeof openProfile === "function");
   await page.waitForFunction(() => typeof scrydex !== "undefined" && scrydex && scrydex.ready, null, { timeout: 60000 });
   return { page, errors };
 }

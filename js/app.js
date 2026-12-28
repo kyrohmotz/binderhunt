@@ -3414,7 +3414,7 @@ function markProfile(dialog){
   }
 }
 function outsideModal(){
-  return ["filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","onboard","dropPrompt","showcase"].some(id => {
+  return ["pageIdeasSheet","filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","onboard","dropPrompt","showcase"].some(id => {
     const el = document.getElementById(id);
     return el && !el.hidden;
   });
@@ -3441,7 +3441,8 @@ function blocking(){
   const importing = document.getElementById("importSheet");
   const trade = document.getElementById("tradeSheet");
   const wrapped = document.getElementById("wrappedSheet");
-  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
+  const ideas = document.getElementById("pageIdeasSheet");
+  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || (ideas && !ideas.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
 }
 function keepSwipeFocus(trigger){
   const box = document.getElementById("hapticSwitch");
@@ -3985,6 +3986,39 @@ function loadScript(src){
     document.head.appendChild(s);
   });
 }
+let chaseAssets = null;
+let pageIdeasAssets = null;
+let relatedAssets = null;
+function ensureChase(){
+  if (window.BinderChaseUI) return Promise.resolve(window.BinderChaseUI);
+  if (!chaseAssets) {
+    chaseAssets = loadStyle("css/chase.css").then(() => loadScript("js/chase.js")).then(() => loadScript("js/chase-ui.js")).then(() => window.BinderChaseUI);
+    chaseAssets.catch(() => { chaseAssets = null; });
+  }
+  return chaseAssets;
+}
+function ensurePageIdeas(){
+  if (window.BinderPageIdeasUI) return Promise.resolve(window.BinderPageIdeasUI);
+  if (!pageIdeasAssets) {
+    pageIdeasAssets = loadStyle("css/page-ideas.css").then(() => loadScript("js/page-ideas.js")).then(() => loadScript("js/page-ideas-ui.js")).then(() => window.BinderPageIdeasUI);
+    pageIdeasAssets.catch(() => { pageIdeasAssets = null; });
+  }
+  return pageIdeasAssets;
+}
+function ensureRelated(){
+  if (window.BinderRelatedUI) return Promise.resolve(window.BinderRelatedUI);
+  if (!relatedAssets) {
+    relatedAssets = loadStyle("css/related.css").then(() => loadScript("js/related.js")).then(() => loadScript("js/related-ui.js")).then(() => {
+      const ui = window.BinderRelatedUI;
+      if (ui && profileCard && profileEl && !profileEl.hidden) {
+        try { ui.mount(profileCard); } catch (e) {}
+      }
+      return ui;
+    });
+    relatedAssets.catch(() => { relatedAssets = null; });
+  }
+  return relatedAssets;
+}
 let valueAssets = null;
 let dexAssets = null;
 let ripsAssets = null;
@@ -4077,8 +4111,15 @@ function showTab(name){
   if (ripsView) ripsView.hidden = name !== "rips";
   document.querySelectorAll("[data-tab]").forEach(btn => btn.setAttribute("aria-current", btn.dataset.tab === name ? "page" : "false"));
   if (wide()) { profilePinned = false; profileCard = null; pinnedTopId = ""; summaryId = ""; sideKey = ""; }
-  if (name === "sets") renderSets();
-  if (name === "binders") renderBinders();
+  if (name === "sets") {
+    renderSets();
+    ensurePageIdeas().then(() => { if (tab === "sets") renderSets(); }).catch(() => {});
+  }
+  if (name === "binders") {
+    loadStyle("css/import.css").catch(() => {});
+    loadStyle("css/price-watch.css").catch(() => {});
+    renderBinders();
+  }
   if (name === "daily" && typeof window.renderDaily === "function") window.renderDaily();
   if (name === "value") ensureValueView();
   if (name === "dex") ensureDexView();
@@ -4556,6 +4597,10 @@ function openBrowse(kind, name){
   browseMode = { kind, name:clean };
   if (tab !== "sets") showTab("sets");
   else renderSets();
+  ensureChase().then(() => {
+    if (!browseMode || browseMode.kind !== kind || (browseMode.name || "") !== (clean || "")) return;
+    if (tab === "sets") renderSets();
+  }).catch(() => {});
   announce(clean ? (kind === "illustrator" ? "Illustrator " + clean + "." : clean + " cards.") : (kind === "illustrator" ? "Browse illustrators." : "Browse Pokémon."));
 }
 function swipeBrowse(kind, name){
@@ -6087,12 +6132,17 @@ function showToast(text, undo){
     toast = document.createElement("div");
     toast.id = "binderToast";
     toast.className = "toast";
-    toast.innerHTML = `<span></span><button type="button">Undo</button>`;
-    const home = document.querySelector("main.stage") || document.body;
-    home.append(toast);
+    toast.hidden = true;
+    toast.innerHTML = `<span role="status" aria-live="polite"></span><button type="button">Undo</button>`;
+    document.body.append(toast);
   }
+  const status = toast.querySelector("span");
+  if (status && status.getAttribute("role") !== "status") {
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+  }
+  if (status) status.textContent = text;
   toast.hidden = false;
-  toast.querySelector("span").textContent = text;
   toast.querySelector("button").onclick = () => { toast.hidden = true; undo(); };
   clearTimeout(binderToastTimer);
   binderToastTimer = setTimeout(() => { toast.hidden = true; }, 5200);
@@ -7360,7 +7410,7 @@ function ensurePriceWatch(){
   if (window.BinderPriceWatch && priceHistoryReady) return Promise.resolve();
   if (watchAssets) return watchAssets;
   const had = !!window.BinderPriceWatch;
-  watchAssets = (had ? Promise.resolve() : loadScript("js/price-watch.js")).then(() => {
+  watchAssets = loadStyle("css/price-watch.css").then(() => had ? null : loadScript("js/price-watch.js")).then(() => {
     return typeof ensurePriceHistory === "function" ? ensurePriceHistory() : null;
   }).then(() => {
     if (!had) refreshWatchSurfaces();
@@ -8806,6 +8856,7 @@ function renderProfile(card){
   if (sameCard && nextPrice && nextPrice !== "—" && nextPrice !== prevPrice) {
     announce((card.name || "Card") + ", " + nextPrice + (freshText ? ", " + freshText : "") + ".");
   }
+  ensureRelated().catch(() => {});
 }
 function fact(label, value){
   if (value == null || value === "" || value === "—") return "";
@@ -8913,6 +8964,8 @@ function focusableIn(root){
 function trapTab(event, root){
   if (!root || event.key !== "Tab") return false;
   const items = focusableIn(root);
+  const toastBtn = document.querySelector("#binderToast:not([hidden]) button");
+  if (toastBtn && !items.includes(toastBtn) && toastBtn.getClientRects().length) items.push(toastBtn);
   if (!items.length) { event.preventDefault(); return true; }
   const first = items[0], last = items[items.length - 1];
   const active = document.activeElement;
@@ -8953,7 +9006,7 @@ document.addEventListener("keydown", e => {
   if (moveShelf(e)) return;
   const menu = document.getElementById("menu");
   if (menu && !menu.hidden && e.key === "Tab") { trapTab(e, menu); return; }
-  const open = ["importSheet","fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet","tradeSheet","dropPrompt"].map(id => document.getElementById(id)).find(el => el && !el.hidden);
+  const open = ["pageIdeasSheet","importSheet","fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet","tradeSheet","dropPrompt"].map(id => document.getElementById(id)).find(el => el && !el.hidden);
   const onboardLayer = document.getElementById("onboard");
   const showcaseLayer = document.getElementById("showcase");
   const layer = !open && onboardLayer && !onboardLayer.hidden ? onboardLayer : (!open && showcaseLayer && !showcaseLayer.hidden ? showcaseLayer : null);
@@ -8975,6 +9028,11 @@ document.addEventListener("keydown", e => {
     const tradeWasOpen = tradeSheet && !tradeSheet.hidden;
     const importSheet = document.getElementById("importSheet");
     const importWasOpen = importSheet && !importSheet.hidden;
+    const ideas = document.getElementById("pageIdeasSheet");
+    if (ideas && !ideas.hidden && window.BinderPageIdeasUI) {
+      window.BinderPageIdeasUI.close();
+      return;
+    }
     ["fillSheet","binderSheet","settingsSheet","filterSheet","budgetSheet","tradeSheet"].forEach(id => {
       const el = document.getElementById(id);
       if (el && !el.hidden) closeSheet(id);

@@ -18,16 +18,19 @@ const Ideas = require(resolve(root, "js/page-ideas.js"));
 
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
+const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/page-ideas.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/page-ideas-ui.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-42"/);
+assert.match(sw, /const VERSION = "bh-43"/);
 assert.match(sw, /"js\/page-ideas\.js"/);
 assert.match(sw, /"js\/page-ideas-ui\.js"/);
 assert.match(sw, /"css\/page-ideas\.css"/);
-assert.match(html, /js\/page-ideas\.js/);
-assert.match(html, /js\/page-ideas-ui\.js/);
-assert.match(html, /css\/page-ideas\.css/);
-assert.equal((html.match(/css\/page-ideas\.css/g) || []).length, 2, "page-ideas.css loads from the static link and noscript only");
+assert.equal(html.includes("js/page-ideas.js"), false, "page ideas stay off the first paint");
+assert.equal(html.includes("js/page-ideas-ui.js"), false, "page ideas ui stays off the first paint");
+assert.equal(html.includes("css/page-ideas.css"), false, "page ideas css stays off the first paint");
+assert.match(app, /js\/page-ideas\.js/);
+assert.match(app, /js\/page-ideas-ui\.js/);
+assert.match(app, /css\/page-ideas\.css/);
 assert.doesNotMatch(core, /api\.scrydex\.com|tcgdex\.net|document\.|fetch\(/);
 assert.doesNotMatch(ui, /api\.scrydex\.com|tcgdex\.net/);
 
@@ -400,7 +403,7 @@ async function exercise(viewport) {
   });
   await page.addInitScript(boot);
   await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => window.BinderPageIdeas && window.BinderPageIdeasUI && typeof showTab === "function");
+  await page.waitForFunction(() => typeof showTab === "function");
   await page.evaluate(() => showTab("sets"));
   await page.waitForSelector("#openPageIdeas");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);

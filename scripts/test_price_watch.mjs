@@ -17,10 +17,11 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const source = readFileSync(resolve(root, "js/price-watch.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-42"/);
+assert.match(sw, /const VERSION = "bh-43"/);
 assert.match(sw, /"js\/price-watch\.js"/);
 assert.match(sw, /"css\/price-watch\.css"/);
-assert.match(html, /css\/price-watch\.css/);
+assert.equal(html.includes("css/price-watch.css"), false, "price watch css stays off the first paint");
+assert.match(app, /css\/price-watch\.css/);
 assert.equal(html.includes("js/price-watch.js"), false);
 assert.match(app, /bh\.pricewatch\.v1|BinderPriceWatch/);
 assert.match(app, /rememberWatch/);

@@ -168,7 +168,8 @@
       const remain = model.value.remainingLabel ? model.value.remainingLabel + " left" : (model.progress.complete ? "Complete" : "No priced cards left");
       const ownedLine = model.progress.total ? model.progress.owned + "/" + model.progress.total + " owned" : "No saved cards";
       return `<article class="chase-pin">
-        <button type="button" class="chase-pin-open" data-chase-open="${esc(pin.type)}" data-chase-name="${esc(pin.name)}" aria-label="${esc("Open " + pin.name + " chase, " + ownedLine)}">
+        <button type="button" class="chase-pin-open" data-chase-open="${esc(pin.type)}" data-chase-name="${esc(pin.name)}">
+          <span class="sr-only">Open chase</span>
           <span class="chase-pin-kind">${esc(pin.type === "artist" ? "Illustrator" : "Pokémon")}</span>
           <span class="chase-pin-name">${esc(pin.name)}</span>
           ${miniBarHtml(model.progress)}
@@ -190,12 +191,15 @@
     const ownedBit = prog.total ? prog.owned + " / " + prog.total + " owned" : "0 / 0 owned";
     const note = val.unpriced ? val.note : (val.priced ? val.note : "No priced cards yet");
     const wishN = model.missingWish.count;
+    const wishLabel = "Wishlist missing (" + wishN + ")";
     const wishBtn = withActions && wishN
-      ? `<button class="chip go" id="chaseWishMissing" type="button" aria-label="${esc("Wishlist " + wishN + " missing " + name + " cards")}">${esc("Wishlist missing (" + wishN + ")")}</button>`
+      ? `<button class="chip go" id="chaseWishMissing" type="button" aria-label="${esc(wishLabel + ", " + name)}">${esc(wishLabel)}</button>`
       : "";
+    const pinFace = pinned ? "Pinned" : "Pin chase";
+    const pinAria = pinned ? "Pinned, unpin " + name : "Pin chase for " + name;
     const actions = withActions
       ? `<div class="chase-actions">
-        <button class="chip" id="chasePin" type="button" aria-pressed="${pinned ? "true" : "false"}" aria-label="${esc((pinned ? "Unpin " : "Pin chase for ") + name)}">${pinned ? "Pinned" : "Pin chase"}</button>
+        <button class="chip" id="chasePin" type="button" aria-pressed="${pinned ? "true" : "false"}" aria-label="${esc(pinAria)}">${esc(pinFace)}</button>
         ${wishBtn}
       </div>`
       : "";
