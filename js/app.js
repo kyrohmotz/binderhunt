@@ -6013,6 +6013,7 @@ function openPlan(){
 }
 function renderBinders(){
   const root = document.getElementById("bindersScroll");
+  loadStyle("css/price-watch.css").catch(() => {});
   watchRendering = true;
   try { renderBindersBody(root); }
   finally { watchRendering = false; }
@@ -6490,7 +6491,7 @@ function renderCollection(root){
   prevBtn.textContent = "←";
   const dots = document.createElement("div");
   dots.className = "dots";
-  dots.setAttribute("role", "tablist");
+  dots.setAttribute("role", "group");
   dots.setAttribute("aria-label", "Pages");
   const jump = document.createElement("label");
   jump.className = "jump";
@@ -7410,7 +7411,7 @@ function ensurePriceWatch(){
   if (window.BinderPriceWatch && priceHistoryReady) return Promise.resolve();
   if (watchAssets) return watchAssets;
   const had = !!window.BinderPriceWatch;
-  watchAssets = loadStyle("css/price-watch.css").then(() => had ? null : loadScript("js/price-watch.js")).then(() => {
+  watchAssets = (had ? Promise.resolve() : loadScript("js/price-watch.js")).then(() => {
     return typeof ensurePriceHistory === "function" ? ensurePriceHistory() : null;
   }).then(() => {
     if (!had) refreshWatchSurfaces();
