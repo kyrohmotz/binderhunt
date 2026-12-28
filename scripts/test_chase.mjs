@@ -17,15 +17,19 @@ const Chase = require(resolve(root, "js/chase.js"));
 
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
+const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/chase.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/chase-ui.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-42"/);
+assert.match(sw, /const VERSION = "bh-43"/);
 assert.match(sw, /"js\/chase\.js"/);
 assert.match(sw, /"js\/chase-ui\.js"/);
 assert.match(sw, /"css\/chase\.css"/);
-assert.match(html, /js\/chase\.js/);
-assert.match(html, /js\/chase-ui\.js/);
-assert.match(html, /css\/chase\.css/);
+assert.equal(html.includes("js/chase.js"), false, "chase stays off the first paint");
+assert.equal(html.includes("js/chase-ui.js"), false, "chase ui stays off the first paint");
+assert.equal(html.includes("css/chase.css"), false, "chase css stays off the first paint");
+assert.match(app, /js\/chase\.js/);
+assert.match(app, /js\/chase-ui\.js/);
+assert.match(app, /css\/chase\.css/);
 assert.equal(Chase.KEY, "bh.chase.v1");
 assert.doesNotMatch(core, /api\.scrydex\.com|tcgdex\.net|document\.|fetch\(/);
 assert.doesNotMatch(ui, /api\.scrydex\.com|fetch\(/);
@@ -268,7 +272,7 @@ page.on("request", req => {
 });
 await page.addInitScript(boot);
 await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-await page.waitForFunction(() => window.BinderChase && window.BinderChaseUI && typeof meta !== "undefined" && meta.ready && typeof scrydex !== "undefined" && scrydex.ready);
+await page.waitForFunction(() => typeof openBrowse === "function" && typeof meta !== "undefined" && meta.ready && typeof scrydex !== "undefined" && scrydex.ready);
 
 const problems = [];
 function note(ok, name, extra) {
@@ -291,7 +295,7 @@ await page.evaluate(cards => {
 }, fixture);
 
 await page.evaluate(() => openBrowse("pokemon", "Gengar"));
-await page.waitForSelector("#browseTitle");
+await page.waitForSelector("#chaseSort");
 const shelf = await page.evaluate(() => ({
   title: (document.getElementById("browseTitle") || {}).textContent || "",
   counts: (document.querySelector(".chase-counts") || {}).textContent || "",
@@ -360,7 +364,7 @@ const unpinned = await page.evaluate(() => ({
 note(!unpinned.strip && unpinned.pins.length === 0, "quick unpin clears My Chases", JSON.stringify(unpinned));
 
 await page.evaluate(() => openBrowse("illustrator", "Tomokazu Komiya"));
-await page.waitForSelector("#browseTitle");
+await page.waitForSelector("#chaseSort");
 const artist = await page.evaluate(() => ({
   title: (document.getElementById("browseTitle") || {}).textContent || "",
   counts: (document.querySelector(".chase-counts") || {}).textContent || "",

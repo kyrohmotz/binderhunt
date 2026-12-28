@@ -334,22 +334,29 @@ for (const size of sizes) {
   const mouse = await swipe(page, -1, "mouse");
   note(touch === "swiped", size.name + " touch swipe", touch);
   note(mouse === "swiped", size.name + " mouse swipe", mouse);
-  const huntCard = await page.evaluate(() => {
-    const el = [...document.querySelectorAll("#deck .card")].reverse().find(node => node.card && !node.classList.contains("leaving"));
-    return el && el.card ? el.card.id : "";
+  const pinned = await page.evaluate(() => {
+    const known = cardCache.get("base1-4") || { id: "base1-4", name: "Charizard", set: "Base", setId: "base1", localId: "4", number: "4" };
+    pile = pile.filter(card => card && card.id !== "base1-4");
+    pile.unshift(known);
+    deck.querySelectorAll(".card").forEach(node => node.remove());
+    renderDeck();
+    const top = [...document.querySelectorAll("#deck .card")].reverse().find(node => node.card && !node.classList.contains("leaving"));
+    return top && top.card ? top.card.id : "";
   });
   const deckCard = page.locator("#deck .card").last();
   const box = await deckCard.boundingBox();
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 180));
   await page.waitForFunction(() => {
     const root = document.getElementById("profile");
-    return root && !root.hidden && root.querySelector("[data-profile-id]") && /Raw vs graded|No graded sales cached yet/.test(root.innerText);
+    const text = root ? root.innerText : "";
+    return root && !root.hidden && root.querySelector('[data-profile-id="base1-4"]') && /raw vs graded/i.test(text) && /psa 10/i.test(text);
   }, null, { timeout: 12000 }).catch(() => {});
   const fromHunt = await page.evaluate(() => {
     const root = document.querySelector("#profile");
-    return root && !root.hidden && /Raw vs graded|No graded sales cached yet/.test(root.innerText);
+    const text = root ? root.innerText : "";
+    return root && !root.hidden && /raw vs graded/i.test(text) && /psa 10/i.test(text);
   });
-  note(!!huntCard && fromHunt, size.name + " profile from hunt", huntCard);
+  note(pinned === "base1-4" && fromHunt, size.name + " profile from hunt", pinned);
 
   await page.evaluate(() => { if (typeof closeProfile === "function") closeProfile(); });
   await clickTab(page, "binders");
@@ -366,7 +373,8 @@ for (const size of sizes) {
   if (await details.isVisible().catch(() => false)) await details.click();
   await page.waitForFunction(() => {
     const root = document.querySelector("#profile");
-    return root && !root.hidden && /Raw vs graded/.test(root.innerText) && /PSA 10/.test(root.innerText);
+    const text = root ? root.innerText : "";
+    return root && !root.hidden && /raw vs graded/i.test(text) && /psa 10/i.test(text);
   }, null, { timeout: 15000 }).catch(() => {});
   const fromWish = await page.evaluate(() => /PSA 10/.test((document.querySelector("#profile") || {}).innerText || ""));
   note(fromWish, size.name + " profile from wishlist");

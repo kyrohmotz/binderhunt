@@ -223,8 +223,26 @@
     el.addEventListener("keydown", event => {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         closeIdeas();
+        return;
       }
+      if (event.key !== "Tab") return;
+      const root = el.querySelector(".page-ideas-card") || el;
+      const items = [...root.querySelectorAll("button, a[href], input, select, textarea, [tabindex='0']")].filter(node => {
+        if (node.disabled || node.getAttribute("aria-hidden") === "true" || node.tabIndex < 0) return false;
+        return node.getClientRects().length > 0;
+      });
+      const toastBtn = document.querySelector("#binderToast:not([hidden]) button");
+      if (toastBtn && toastBtn.getClientRects().length) items.push(toastBtn);
+      if (!items.length) { event.preventDefault(); event.stopPropagation(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!items.includes(active)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+      else if (event.shiftKey && active === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+      event.stopPropagation();
     });
     return el;
   }
@@ -278,9 +296,7 @@
       btn.type = "button";
       btn.className = "page-ideas-tile" + (isOwned ? " is-owned" : isWish ? " is-wish" : "");
       const badge = isOwned ? "Owned" : isWish ? "Wishlisted" : "";
-      const state = badge ? ", " + badge.toLowerCase() : "";
-      btn.setAttribute("aria-label", [price === "—" ? "Unpriced" : price, card.name || "Card", badge].filter(Boolean).join(", "));
-      btn.innerHTML = `<span class="art"></span><b class="page-ideas-name">${esc(card.name || "Card")}</b><span class="page-ideas-price${priced ? "" : " unpriced"}">${esc(price)}</span>${badge ? `<span class="page-ideas-badge">${esc(badge)}</span>` : ""}`;
+      btn.innerHTML = `<span class="art"></span><b class="page-ideas-name">${esc(card.name || "Card")}</b><span class="page-ideas-price${priced ? "" : " unpriced"}">${esc(price)}</span>${priced ? "" : `<span class="sr-only">Unpriced</span>`}${badge ? `<span class="page-ideas-badge">${esc(badge)}</span>` : ""}`;
       const artHost = btn.querySelector(".art");
       const artCard = cardForArt(card);
       try {
@@ -436,6 +452,7 @@
     open = true;
     const el = sheet();
     el.hidden = false;
+    if (typeof syncInert === "function") syncInert();
     paintBody();
     const done = document.getElementById("pageIdeasDone");
     if (done) done.focus();
@@ -458,6 +475,7 @@
     open = false;
     const el = document.getElementById("pageIdeasSheet");
     if (el) el.hidden = true;
+    if (typeof syncInert === "function") syncInert();
     const back = opener && opener.isConnected ? opener : document.getElementById("openPageIdeas");
     if (back && typeof back.focus === "function") {
       try { back.focus(); } catch (e) {}
