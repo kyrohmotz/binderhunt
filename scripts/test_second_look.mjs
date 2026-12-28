@@ -85,10 +85,36 @@ assert.equal(Look.delta("nope", 8), null);
 const drop = Look.delta(12.5, 9.3);
 assert.ok(drop && drop.dir === "down" && drop.money === "$3.20");
 assert.equal(drop.chip, "▼ $3.20 since you passed");
+assert.equal(drop.shortChip, "▼ $3.20");
+assert.equal(drop.label, "Down $3.20 since you passed");
 assert.doesNotMatch(drop.chip, /NaN|undefined|\$0\.00/);
+assert.doesNotMatch(drop.shortChip, /NaN|undefined|\$0\.00/);
 
 const rise = Look.delta(8, 9.1);
 assert.ok(rise && rise.dir === "up" && rise.chip === "▲ $1.10 since you passed");
+assert.equal(rise.shortChip, "▲ $1.10");
+assert.equal(rise.label, "Up $1.10 since you passed");
+
+const bothPrices = Look.priceDisplay(92.38, 73.90);
+assert.equal(bothPrices.main, "$73.90");
+assert.equal(bothPrices.passedAt, "Passed at $92.38");
+assert.equal(bothPrices.showChip, true);
+const missingPass = Look.priceDisplay(null, 73.90);
+assert.equal(missingPass.main, "$73.90");
+assert.equal(missingPass.passedAt, "");
+assert.equal(missingPass.showChip, false);
+const missingNow = Look.priceDisplay(92.38, null);
+assert.equal(missingNow.main, "$92.38");
+assert.equal(missingNow.passedAt, "");
+assert.equal(missingNow.showChip, false);
+const missingBoth = Look.priceDisplay(null, null);
+assert.equal(missingBoth.main, "");
+assert.equal(missingBoth.passedAt, "");
+assert.doesNotMatch(JSON.stringify([bothPrices, missingPass, missingNow, missingBoth]), /NaN|undefined|\$0\.00/);
+assert.match(core, /Passed at/);
+assert.match(ui, /second-look-passed/);
+assert.match(ui, /shortChip/);
+assert.match(ui, /priceDisplay/);
 
 assert.equal(Look.gotCheaper(10, 9.5), true);
 assert.equal(Look.gotCheaper(10, 10), false);
@@ -139,6 +165,21 @@ assert.equal(capped.length, 150, "cap at the newest 150");
 assert.equal(capped[0].id, "sv01-159");
 assert.equal(capped[149].id, "sv01-10");
 assert.equal(capped.some(row => row.id === "sv01-9"), false);
+
+const overflow = memory();
+const dumped = [];
+for (let i = 0; i < 160; i++) {
+  dumped.push(card("sv02-" + i, { name: "Stored " + i, price: 2 + i, at: 1_700_000_400_000 + i }));
+}
+overflow.setItem("bh.passed.v1", JSON.stringify({ v: 1, cards: dumped }));
+assert.equal(JSON.parse(overflow.getItem("bh.passed.v1")).cards.length, 160, "seed leaves 160 rows in storage");
+const trimmed = Look.read(overflow);
+assert.equal(trimmed.length, 150, "read returns the newest 150");
+const persisted = JSON.parse(overflow.getItem("bh.passed.v1"));
+assert.equal(persisted.cards.length, 150, "read writes the capped pile back to storage");
+assert.equal(persisted.cards[0].id, "sv02-159");
+assert.equal(persisted.cards.some(row => row.id === "sv02-9"), false);
+assert.equal(new Set(persisted.cards.map(row => row.id)).size, 150, "persisted pile stays deduped");
 
 Look.remember(capStore, card("sv01-10", { name: "Card 10", price: 3, at: 1_700_000_200_000 }), 1_700_000_200_000);
 const moved = Look.read(capStore);

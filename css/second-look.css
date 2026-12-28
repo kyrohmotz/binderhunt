@@ -3,11 +3,21 @@
 .second-look-title{font-family:var(--display);font-weight:800;font-size:28px;line-height:1.15;margin:4px 0 6px}
 .second-look-lead{margin:0 0 12px}
 .second-look-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
-.second-look-sort{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 16em;min-width:0}
-.second-look-sort button{
-  flex:1 1 7.2em;
-  min-height:44px;
+.second-look-sort{
+  display:flex;
+  flex-wrap:nowrap;
+  gap:8px;
+  flex:1 1 100%;
   min-width:0;
+  overflow-x:auto;
+  scrollbar-width:none;
+  padding-bottom:2px;
+}
+.second-look-sort::-webkit-scrollbar{display:none}
+.second-look-sort button{
+  flex:1 0 auto;
+  min-height:44px;
+  min-width:max-content;
   border:2.5px solid var(--ink);
   border-radius:999px;
   background:#fff;
@@ -15,6 +25,7 @@
   font-family:var(--display);
   font-weight:700;
   box-shadow:2px 2px 0 var(--ink);
+  white-space:nowrap;
 }
 .second-look-sort button[aria-checked="true"]{background:var(--sky);box-shadow:2px 2px 0 var(--ink)}
 .second-look-tools .chip[aria-pressed="true"]{background:var(--sage)}
@@ -23,9 +34,13 @@
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:10px;
   min-width:0;
+  align-items:stretch;
 }
+.second-look-grid > [role="listitem"]{display:flex;min-width:0}
 .second-look-card{
   min-width:0;
+  width:100%;
+  height:100%;
   display:flex;
   flex-direction:column;
   gap:8px;
@@ -59,9 +74,26 @@
 }
 .second-look-art img{width:100%;height:100%;object-fit:cover;display:block;background:#fff}
 .second-look-ph{display:block;width:100%;height:100%;background:var(--sage)}
-.second-look-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
-.second-look-name{font-family:var(--display);font-size:16px;line-height:1.2;overflow-wrap:anywhere}
-.second-look-price{font-variant-numeric:tabular-nums;font-weight:800}
+.second-look-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.second-look-name{
+  font-family:var(--display);
+  font-size:16px;
+  line-height:1.2;
+  min-height:2.4em;
+  overflow-wrap:anywhere;
+}
+.second-look-set{min-height:1.2em}
+.second-look-price{font-variant-numeric:tabular-nums;font-weight:800;min-height:1.25em}
+.second-look-passed{
+  color:var(--ink-2);
+  font-weight:600;
+  font-size:12px;
+  line-height:1.3;
+  min-height:1.3em;
+}
+.second-look-price.is-empty,.second-look-passed.is-empty,.second-look-delta.is-empty{
+  visibility:hidden;
+}
 .second-look-delta{
   display:inline-flex;
   align-self:flex-start;
@@ -73,11 +105,12 @@
   font-weight:800;
   font-size:11px;
   line-height:1.35;
-  overflow-wrap:anywhere;
+  white-space:nowrap;
+  min-height:1.5em;
 }
 .second-look-delta.down{background:#CBE8C8;color:#1F1F1E}
 .second-look-delta.up{background:var(--butter);color:#1F1F1E}
-.second-look-acts{display:flex;flex-direction:column;gap:6px;min-width:0}
+.second-look-acts{display:flex;flex-direction:column;gap:6px;min-width:0;margin-top:auto}
 .second-look-acts .chip{
   max-width:none;
   width:100%;
@@ -152,6 +185,8 @@ html.reduce .second-look-row:active,html.reduce .second-look-card:active,html.re
 @media (min-width:1024px){
   .second-look-wrap{padding-bottom:28px}
   .second-look-title{font-size:32px}
+  .second-look-tools{flex-wrap:nowrap}
+  .second-look-sort{flex:1 1 auto}
   .second-look-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
   .second-look-card{padding:10px}
 }

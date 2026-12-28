@@ -88,7 +88,9 @@
       cards.push(card);
     });
     cards.sort((a, b) => (b.at - a.at) || a.id.localeCompare(b.id));
+    const trimmed = cards.length > CAP || cards.length !== list.length;
     if (cards.length > CAP) cards.length = CAP;
+    if (trimmed && storage) write(storage, cards);
     return cards;
   }
 
@@ -141,17 +143,35 @@
     const dir = change < 0 ? "down" : "up";
     const arrow = dir === "down" ? "▼" : "▲";
     const chip = arrow + " " + money + " since you passed";
-    if (/NaN|undefined|\$0\.00/i.test(chip)) return null;
+    const shortChip = arrow + " " + money;
+    const label = (dir === "down" ? "Down " : "Up ") + money + " since you passed";
+    if (/NaN|undefined|\$0\.00/i.test(chip) || /NaN|undefined|\$0\.00/i.test(shortChip)) return null;
     const pct = pass > 0 ? Math.abs(change) / pass * 100 : null;
     return {
       dir,
       dollars,
       money,
       chip,
+      shortChip,
+      label,
       pct: Number.isFinite(pct) ? pct : null,
       pass,
       now
     };
+  }
+
+  function priceDisplay(passPrice, currentPrice) {
+    const passText = moneyText(passPrice);
+    const nowText = moneyText(currentPrice);
+    if (nowText) {
+      return {
+        main: nowText,
+        passedAt: passText ? "Passed at " + passText : "",
+        showChip: !!(passText && delta(passPrice, currentPrice))
+      };
+    }
+    if (passText) return { main: passText, passedAt: "", showChip: false };
+    return { main: "", passedAt: "", showChip: false };
   }
 
   function gotCheaper(passPrice, currentPrice) {
@@ -257,6 +277,7 @@
     forget,
     clear,
     delta,
+    priceDisplay,
     gotCheaper,
     droppedTen,
     decorate,

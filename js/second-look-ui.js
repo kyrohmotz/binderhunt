@@ -54,32 +54,41 @@
     return `<img alt="" width="120" height="168" src="${esc(urls[0])}" data-art="${esc(urls.slice(1).join("|"))}" decoding="async" loading="lazy">`;
   }
 
-  function priceLine(row) {
+  function priceBits(row) {
     const L = lib();
-    const text = L && L.moneyText(row.current);
-    if (!text) return "";
-    return `<span class="second-look-price">${esc(text)}</span>`;
+    const shown = L && L.priceDisplay ? L.priceDisplay(row.price, row.current) : null;
+    if (!shown || !shown.main) return { price: "", passedAt: "" };
+    if (/NaN|undefined|\$0\.00/i.test(shown.main) || /NaN|undefined|\$0\.00/i.test(shown.passedAt || "")) {
+      return { price: "", passedAt: "" };
+    }
+    return {
+      price: `<span class="second-look-price">${esc(shown.main)}</span>`,
+      passedAt: shown.passedAt ? `<span class="second-look-passed">${esc(shown.passedAt)}</span>` : ""
+    };
   }
 
   function deltaChip(row) {
+    const L = lib();
+    const shown = L && L.priceDisplay ? L.priceDisplay(row.price, row.current) : null;
     const change = row && row.delta;
-    if (!change || !change.chip) return "";
-    if (/NaN|undefined|\$0\.00/i.test(change.chip)) return "";
-    return `<span class="second-look-delta ${esc(change.dir)}">${esc(change.chip)}</span>`;
+    if (!shown || !shown.showChip || !change || !change.shortChip || !change.label) return "";
+    if (/NaN|undefined|\$0\.00/i.test(change.shortChip) || /NaN|undefined|\$0\.00/i.test(change.label)) return "";
+    return `<span class="second-look-delta ${esc(change.dir)}"><span aria-hidden="true">${esc(change.shortChip)}</span><span class="sr-only">${esc(change.label)}</span></span>`;
   }
 
   function cardTile(row) {
     const setLine = row.set || "";
-    const price = priceLine(row);
+    const bits = priceBits(row);
     const chip = deltaChip(row);
     return `<article class="second-look-card" data-passed="${esc(row.id)}">
       <button type="button" class="second-look-open" data-open="${esc(row.id)}">
         <span class="second-look-art">${artMarkup(row)}</span>
         <span class="second-look-copy">
           <b class="second-look-name">${esc(row.name || "Card")}</b>
-          ${setLine ? `<span class="fine">${esc(setLine)}</span>` : ""}
-          ${price}
-          ${chip}
+          <span class="fine second-look-set">${esc(setLine || " ")}</span>
+          ${bits.price || `<span class="second-look-price is-empty" aria-hidden="true">&nbsp;</span>`}
+          ${bits.passedAt || `<span class="second-look-passed is-empty" aria-hidden="true">&nbsp;</span>`}
+          ${chip || `<span class="second-look-delta is-empty" aria-hidden="true">&nbsp;</span>`}
           <span class="sr-only">Open card profile</span>
         </span>
       </button>
@@ -91,9 +100,9 @@
     </article>`;
   }
 
-  function sortButton(id, mode, label) {
+  function sortButton(id, mode, label, spoken) {
     const on = sortMode === mode;
-    return `<button type="button" role="radio" id="${id}" data-sort="${mode}" aria-checked="${on ? "true" : "false"}">${esc(label)}</button>`;
+    return `<button type="button" role="radio" id="${id}" data-sort="${mode}" aria-checked="${on ? "true" : "false"}" aria-label="${esc(spoken || label)}">${esc(label)}</button>`;
   }
 
   function markup(rows, total) {
@@ -123,8 +132,8 @@
       <div class="second-look-tools">
         <div class="second-look-sort" role="radiogroup" aria-label="Sort passed cards">
           ${sortButton("secondLookNewest", "newest", "Newest")}
-          ${sortButton("secondLookDrop", "drop", "Biggest drop")}
-          ${sortButton("secondLookPrice", "price", "Price high→low")}
+          ${sortButton("secondLookDrop", "drop", "Drop", "Biggest drop")}
+          ${sortButton("secondLookPrice", "price", "Price", "Price high to low")}
         </div>
         <button type="button" class="chip" id="secondLookCheaper" aria-pressed="${cheaperOnly ? "true" : "false"}">Got cheaper</button>
       </div>
