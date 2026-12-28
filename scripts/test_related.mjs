@@ -19,7 +19,7 @@ const sw = readFileSync(resolve(root, "sw.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/related.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-43"/);
+assert.match(sw, /const VERSION = "bh-44"/);
 assert.match(sw, /"js\/related\.js"/);
 assert.match(sw, /"js\/related-ui\.js"/);
 assert.match(sw, /"css\/related\.css"/);
@@ -250,11 +250,22 @@ async function openPage(width, height) {
   return { page, errors };
 }
 
+async function scrollRelatedKeep(page) {
+  await page.waitForFunction(() => {
+    const el = document.getElementById("relatedKeep");
+    return !!(el && el.isConnected && el.querySelector(".related-tile"));
+  }, null, { timeout: 20000 });
+  await page.evaluate(() => {
+    const el = document.getElementById("relatedKeep");
+    if (el && el.isConnected) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+}
+
 async function inspectProfile(page, label) {
   await page.evaluate(() => openProfile({ id: "base1-4", name: "Charizard", setId: "base1", number: "4" }));
   await page.waitForSelector("#relatedKeep", { timeout: 20000 });
   await page.waitForFunction(() => document.querySelectorAll("#relatedKeep .related-tile").length > 0);
-  await page.locator("#relatedKeep").scrollIntoViewIfNeeded();
+  await scrollRelatedKeep(page);
   await page.waitForFunction(() => {
     const imgs = [...document.querySelectorAll("#relatedKeep img")];
     return imgs.length > 0 && imgs.every(img => img.complete && (img.naturalWidth > 20 || img.parentNode.querySelector(".related-art-fallback")));
@@ -329,7 +340,7 @@ note(await phone.page.locator("#relatedBack").count() === 0, "390 back returns t
 const tabCount = await phone.page.locator("#relatedKeep [role='tab']").count();
 for (let i = 0; i < tabCount; i++) {
   await phone.page.locator("#relatedKeep [role='tab']").nth(i).click();
-  await phone.page.locator("#relatedKeep").scrollIntoViewIfNeeded();
+  await scrollRelatedKeep(phone.page);
   const pane = await phone.page.evaluate(() => ({
     selected: [...document.querySelectorAll("#relatedKeep [role='tab']")].filter(tab => tab.getAttribute("aria-selected") === "true").length,
     tiles: document.querySelectorAll("#relatedKeep .related-tile").length,
@@ -375,7 +386,7 @@ await desk.page.waitForSelector("#deck .card", { timeout: 30000 }).catch(() => {
 await inspectProfile(desk.page, "1440");
 await shot(desk.page, "related-keep-hunting-1440");
 await desk.page.locator("#relatedKeep [role='tab']").nth(1).click();
-await desk.page.locator("#relatedKeep").scrollIntoViewIfNeeded();
+await scrollRelatedKeep(desk.page);
 await desk.page.waitForFunction(() => {
   const imgs = [...document.querySelectorAll("#relatedKeep img")];
   return imgs.length > 0 && imgs.every(img => img.complete && img.naturalWidth > 20);
@@ -390,7 +401,7 @@ await desk.page.waitForFunction(() => document.querySelector("#profile [data-pro
 note(true, "1440 back stack returns to Charizard");
 
 await desk.page.waitForSelector("#relatedKeep");
-await desk.page.locator("#relatedKeep").scrollIntoViewIfNeeded();
+await scrollRelatedKeep(desk.page);
 const huntBeforeKeys = await desk.page.evaluate(() => ({
   top: typeof topCard === "function" && topCard() && topCard().card ? topCard().card.id : "",
   wish: Array.isArray(wish) ? wish.map(card => card.id) : [],

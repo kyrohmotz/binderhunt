@@ -1537,6 +1537,7 @@ function applyScrydex(){
   if (busy) { setTimeout(applyScrydex, 160); return; }
   if (tab === "binders") renderBinders();
   else paintRail();
+  paintSecondLookBadge();
   refreshSetProgress();
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
@@ -3261,6 +3262,7 @@ function fly(dir, from){
     if (settings.haptics) haptic(6);
     if (settings.sound) playTone(320);
     announce("Passed " + card.name + ".");
+    notePassed(card);
   }
   noteWrapped("swipe");
   undoStack.push({ card, dir, addedWish, addedBinder, binderId: binder && binder.id });
@@ -3319,6 +3321,7 @@ function undo(){
     const b = binderState.binders.find(x => x.id === last.binderId);
     if (b) b.cards = b.cards.filter(c => c.id !== last.card.id);
   }
+  if (last.dir < 0) forgetPassed(last.card && last.card.id);
   saveWish(); saveBinders();
   pendingSwipes = pendingSwipes.filter(j => j.card.id !== last.card.id);
   reserved.delete(last.card.id);
@@ -3362,13 +3365,17 @@ document.addEventListener("click", event => {
   openBinderWrapped(btn);
 });
 function addWish(card){
-  if (wish.some(w => w.id === card.id)) return false;
+  if (wish.some(w => w.id === card.id)) {
+    forgetPassed(card && card.id);
+    return false;
+  }
   wish.push(snapshot(card));
   noteDemand(card.id);
   saveWish();
   logEvent("save", card.id);
   rememberWatch(card);
   noteWrapped("save");
+  forgetPassed(card && card.id);
   return true;
 }
 function addToBinder(binder, card){
@@ -3658,6 +3665,7 @@ function paintContext(){
     else if (binderView.kind === "deals") label = "Deals";
     else if (binderView.kind === "movers") label = "Movers";
     else if (binderView.kind === "plan") label = "Buy plan";
+    else if (binderView.kind === "secondlook") label = "Second Look";
     else label = (binderState.binders.find(x => x.id === binderView.id) || {}).name || "Binders";
   }
   else if (tab === "daily") label = "Today's Drop";
@@ -3740,6 +3748,7 @@ function binderSideKey(){
   if (binderView.kind === "wish") return "wish:" + wish.length + ":" + ownedIds.size;
   if (binderView.kind === "movers") return "movers";
   if (binderView.kind === "plan") return "plan";
+  if (binderView.kind === "secondlook") return "secondlook";
   const b = binderState.binders.find(x => x.id === binderView.id);
   const theme = b ? themeOf(b) : null;
   return "binder:" + binderView.id + ":" + ((b && b.cards) || []).length + ":" + ownedIds.size + ":" + (b ? b.name : "") + ":" + (b ? b.color : "") + ":" + (theme ? theme.kind + theme.setId + theme.type + theme.name : "") + ":" + (b && binderState.discoveryId === b.id ? "1" : "0");
@@ -3797,6 +3806,10 @@ function renderBinderSide(){
   }
   if (binderView.kind === "plan") {
     profileEl.innerHTML = `<div class="profile-scroll" data-side="binders"><p class="eyebrow">Buy plan</p><h2 class="pname" id="profileTitle">One card at a time</h2><p class="fine">Pick a monthly number and stick with it. Wishlist cards that fit what's left show up with the cached price.</p><p class="fine">I bought it marks the card as yours and moves the ring. A card with no cached price waits on the list.</p></div>`;
+    return;
+  }
+  if (binderView.kind === "secondlook") {
+    profileEl.innerHTML = `<div class="profile-scroll" data-side="binders"><p class="eyebrow">Second Look</p><h2 class="pname" id="profileTitle">Passed cards</h2><p class="fine">Cards you passed in Hunt stay here, so you can rescue one later. Prices come from the cached file. A drop since you passed shows only when both prices are known.</p></div>`;
     return;
   }
   if (binderView.kind === "wish") {
@@ -4005,6 +4018,117 @@ function ensurePageIdeas(){
   }
   return pageIdeasAssets;
 }
+let secondLookCore = null;
+let secondLookAssets = null;
+let secondLookPending = [];
+function ensureSecondLookCore(){
+  if (window.BinderSecondLook) return Promise.resolve(window.BinderSecondLook);
+  if (!secondLookCore) {
+    secondLookCore = loadScript("js/second-look.js").then(() => window.BinderSecondLook);
+    secondLookCore.catch(() => { secondLookCore = null; });
+  }
+  return secondLookCore;
+}
+function ensureSecondLook(){
+  if (window.BinderSecondLookUI && window.BinderSecondLook) return Promise.resolve(window.BinderSecondLookUI);
+  if (!secondLookAssets) {
+    secondLookAssets = loadStyle("css/second-look.css").then(() => ensureSecondLookCore()).then(() => loadScript("js/second-look-ui.js")).then(() => window.BinderSecondLookUI);
+    secondLookAssets.catch(() => { secondLookAssets = null; });
+  }
+  return secondLookAssets;
+}
+function passedImage(card){
+  const urls = knownArt(card);
+  return (urls && urls[0]) || card.thumb || card.img || "";
+}
+function passedRecord(card){
+  if (!card || !card.id) return null;
+  return {
+    id: card.id,
+    name: card.name || "Card",
+    set: card.set || "",
+    img: passedImage(card),
+    price: usdOf(card),
+    at: Date.now()
+  };
+}
+function flushSecondLookPending(){
+  if (!window.BinderSecondLook) return;
+  const jobs = secondLookPending;
+  secondLookPending = [];
+  jobs.forEach(job => {
+    try {
+      if (job.op === "remember" && job.rec) BinderSecondLook.remember(localStorage, job.rec, job.rec.at);
+      else if (job.op === "forget" && job.id) BinderSecondLook.forget(localStorage, job.id);
+      else if (job.op === "clear") BinderSecondLook.clear(localStorage);
+    } catch (e) {}
+  });
+  paintSecondLookBadge();
+}
+function queueSecondLook(job){
+  if (window.BinderSecondLook) {
+    secondLookPending.push(job);
+    flushSecondLookPending();
+    return;
+  }
+  secondLookPending.push(job);
+  ensureSecondLookCore().then(flushSecondLookPending).catch(() => {});
+}
+function notePassed(card){
+  const rec = passedRecord(card);
+  if (!rec) return;
+  queueSecondLook({ op:"remember", rec });
+}
+function forgetPassed(id){
+  if (!id) return;
+  queueSecondLook({ op:"forget", id });
+}
+function secondLookPrice(id){
+  if (!id || !scrydex.ready) return null;
+  const rec = scrydex.cards[id];
+  if (!rec || rec.missing) return null;
+  const lib = rawPriceLib();
+  const quote = lib && lib.headline ? lib.headline(rec) : null;
+  return quote && pos(quote.price) ? pos(quote.price) : null;
+}
+function secondLookCheaperCount(){
+  if (!window.BinderSecondLook) return 0;
+  try {
+    return BinderSecondLook.cheaperCount(BinderSecondLook.read(localStorage), secondLookPrice);
+  } catch (e) { return 0; }
+}
+function paintSecondLookBadge(){
+  const btn = document.getElementById("openSecondLook");
+  if (!btn) return;
+  const n = secondLookCheaperCount();
+  const label = window.BinderSecondLook ? BinderSecondLook.cheaperLabel(n) : "";
+  let badge = btn.querySelector("[data-second-look-count]");
+  if (!label) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = document.createElement("span");
+    badge.className = "drop-badge";
+    badge.setAttribute("data-second-look-count", "1");
+    btn.append(badge);
+  }
+  badge.hidden = false;
+  badge.textContent = label;
+}
+function scheduleSecondLook(){
+  const run = () => {
+    ensureSecondLookCore().then(() => {
+      flushSecondLookPending();
+      if (tab === "binders") {
+        if (binderView && binderView.kind === "secondlook") renderBinders();
+        else paintSecondLookBadge();
+      }
+    }).catch(() => {});
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2200 });
+  else setTimeout(run, 900);
+}
 function ensureRelated(){
   if (window.BinderRelatedUI) return Promise.resolve(window.BinderRelatedUI);
   if (!relatedAssets) {
@@ -4118,6 +4242,8 @@ function showTab(name){
   if (name === "binders") {
     loadStyle("css/import.css").catch(() => {});
     loadStyle("css/price-watch.css").catch(() => {});
+    loadStyle("css/second-look.css").catch(() => {});
+    ensureSecondLookCore().then(() => { if (tab === "binders") { flushSecondLookPending(); if (!binderView || binderView.kind === "secondlook") renderBinders(); else paintSecondLookBadge(); } }).catch(() => {});
     renderBinders();
   }
   if (name === "daily" && typeof window.renderDaily === "function") window.renderDaily();
@@ -5324,7 +5450,10 @@ function advanceMissing(dir){
     if (dir > 0) {
       const added = addWish(card);
       announce((added ? "Saved " : "Already had ") + (card.name || "Card") + " on your wishlist.");
-    } else announce("Passed " + (card.name || "Card") + ".");
+    } else {
+      announce("Passed " + (card.name || "Card") + ".");
+      notePassed(card);
+    }
     renderSets();
   };
   if (!el || reduceMotion()) { go(); return; }
@@ -5642,6 +5771,85 @@ function openMovers(){
   binderView = { kind:"movers" };
   if (tab !== "binders") showTab("binders");
   else renderBinders();
+}
+function secondLookHooks(){
+  return {
+    storage: window.localStorage,
+    ready: () => !!(scrydex && scrydex.ready),
+    load: () => (typeof loadScrydex === "function" ? loadScrydex() : Promise.resolve()),
+    priceOf: id => secondLookPrice(id),
+    onBack: () => {
+      binderView = null;
+      renderBinders();
+      const next = document.getElementById("openSecondLook") || document.getElementById("openWish");
+      if (next) next.focus();
+    },
+    onOpen: row => openSecondLookCard(row),
+    onRescue: row => rescuePassed(row),
+    onDismiss: row => dismissPassed(row),
+    onClear: () => {
+      queueSecondLook({ op:"clear" });
+      announce("Second Look pile cleared.");
+      if (window.BinderSecondLookUI) window.BinderSecondLookUI.refresh();
+    }
+  };
+}
+function renderSecondLook(root){
+  if (!root) return;
+  root.classList.remove("reading");
+  if (window.BinderSecondLookUI && window.BinderSecondLook) {
+    window.BinderSecondLookUI.open(root, secondLookHooks());
+    paintContext();
+    return;
+  }
+  root.innerHTML = `<div class="second-look-wrap"><div class="booktools"><button class="chip" id="backSecondLook" type="button">All binders</button></div><h2 class="second-look-title" id="secondLookTitle">Second Look</h2><p class="second-look-lead" role="status">Opening Second Look…</p></div>`;
+  const back = document.getElementById("backSecondLook");
+  if (back) back.onclick = () => { binderView = null; renderBinders(); };
+  paintContext();
+  ensureSecondLook().then(() => {
+    if (!(tab === "binders" && binderView && binderView.kind === "secondlook")) return;
+    flushSecondLookPending();
+    if (window.BinderSecondLookUI) window.BinderSecondLookUI.open(root, secondLookHooks());
+  }).catch(() => {
+    if (root) root.innerHTML = `<div class="second-look-wrap"><div class="booktools"><button class="chip" id="backSecondLook" type="button">All binders</button></div><p class="empty-state">Second Look didn't load. Open the shelf again in a moment.</p></div>`;
+    const again = document.getElementById("backSecondLook");
+    if (again) again.onclick = () => { binderView = null; renderBinders(); };
+  });
+}
+function openSecondLook(){
+  binderView = { kind:"secondlook" };
+  if (tab !== "binders") showTab("binders");
+  else renderBinders();
+}
+function openSecondLookCard(row){
+  if (!row || !row.id) return;
+  const stub = { id: row.id, name: row.name || "Card", set: row.set || "", thumb: row.img || "", img: row.img || "" };
+  const cached = cardCache.get(stub.id);
+  openProfile(cached || stub);
+  if (cached) return;
+  hydrate(stub).then(full => {
+    if (!full || !profilePinned || !profileCard || profileCard.id !== stub.id) return;
+    renderProfile(full);
+  }).catch(() => {});
+}
+function rescuePassed(row){
+  if (!row || !row.id) return;
+  const kept = { id: row.id, name: row.name || "Card", set: row.set || "", img: row.img || "", price: row.price, at: row.at };
+  const card = cardCache.get(row.id) || { id: kept.id, name: kept.name, set: kept.set, thumb: kept.img, img: kept.img };
+  const added = addWish(card);
+  announce((added ? "Rescued " : "Already had ") + (card.name || "Card") + " on your wishlist.");
+  showToast((added ? "Rescued " : "Already on wishlist: ") + (card.name || "Card"), () => {
+    if (added) removeFromWish(card.id);
+    queueSecondLook({ op:"remember", rec: kept });
+    if (tab === "binders" && binderView && binderView.kind === "secondlook") renderBinders();
+  });
+  if (tab === "binders" && binderView && binderView.kind === "secondlook") renderBinders();
+}
+function dismissPassed(row){
+  if (!row || !row.id) return;
+  forgetPassed(row.id);
+  announce("Dismissed " + (row.name || "Card") + " for good.");
+  if (tab === "binders" && binderView && binderView.kind === "secondlook") renderBinders();
 }
 function openMoverCard(stub){
   if (!stub || !stub.id) return;
@@ -6023,6 +6231,7 @@ function renderBindersBody(root){
   if (binderView && binderView.kind === "deals") { renderDeals(root); return; }
   if (binderView && binderView.kind === "movers") { renderMovers(root); return; }
   if (binderView && binderView.kind === "plan") { renderPlan(root); return; }
+  if (binderView && binderView.kind === "secondlook") { renderSecondLook(root); return; }
   if (binderView) { renderCollection(root); return; }
   root.classList.remove("reading");
   const total = valueOf(wish);
@@ -6035,6 +6244,7 @@ function renderBindersBody(root){
   const wishSub = (wish.length ? (wantedN ? wantedN + " still to find" : "You have every card") + (ownedN ? " · " + ownedN + " got" : "") : "Swipe right on a card and it lands here.") + (watchLabel ? " · " + watchLabel : "");
   root.innerHTML = `<div class="wish-slot"><button class="wish-row" id="openWish" type="button">${peekMarkup(wish, "wish-peek")}<span class="wish-copy"><span class="eyebrow">All saved cards</span><b>Wishlist</b><span class="wish-meta">${esc(wishMeta)}</span><span class="fine">${esc(wishSub)}</span></span>${droppedCountMarkup(dropped)}<span class="wish-go" aria-hidden="true">Open →</span></button><button class="chip wish-share" id="shareWish" type="button" aria-haspopup="dialog" aria-label="Share wishlist">Share</button></div>
     <button class="deals-row" id="openDeals" type="button"><span class="deals-copy"><span class="eyebrow">Price alerts</span><b>Deals</b><span class="fine">Cards at your target, or down since you saved one.</span></span><span class="deals-badge" data-deals-count hidden aria-hidden="true"></span></button>
+    <button class="movers-row second-look-row" id="openSecondLook" type="button"><span class="deals-copy"><span class="eyebrow">Passed cards</span><b>Second Look</b><span class="fine">Cards you passed. Come back if one got cheaper.</span></span></button>
     <button class="movers-row" id="openMovers" type="button"><span class="deals-copy"><span class="eyebrow">Cached market</span><b>Market movers</b><span class="fine">Risers and fallers over 7 and 30 days.</span></span></button>
     <button class="plan-shelf" id="openPlan" type="button"><span class="deals-copy"><span class="eyebrow">This month</span><b>Buy plan</b><span class="fine">Wishlist cards that fit the number you picked.</span></span></button>
     <button class="import-row" id="openImportShelf" type="button"><span class="deals-copy"><span class="eyebrow">Collection</span><b>Import collection</b><span class="fine">Collectr, TCGplayer, or any CSV.</span></span></button>
@@ -6098,6 +6308,9 @@ function renderBindersBody(root){
   shelf.append(addSlot);
   document.getElementById("openWish").onclick = () => { binderView = { kind:"wish" }; flipPage = 0; renderBinders(); };
   document.getElementById("openDeals").onclick = () => openDeals("shelf");
+  const secondLookBtn = document.getElementById("openSecondLook");
+  if (secondLookBtn) secondLookBtn.onclick = () => openSecondLook();
+  paintSecondLookBadge();
   const moversBtn = document.getElementById("openMovers");
   if (moversBtn) moversBtn.onclick = () => openMovers();
   const planBtn = document.getElementById("openPlan");
@@ -9224,6 +9437,7 @@ paintChips();
 paintContext();
 paintDiscovery();
 scheduleScrydex();
+scheduleSecondLook();
 loadMeta().then(() => {
   settleStoredFilters();
   backfillOwnedSets();
