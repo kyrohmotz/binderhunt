@@ -27,7 +27,7 @@ const source = readFileSync(resolve(root, "js/wrapped.js"), "utf8");
 const valueUi = readFileSync(resolve(root, "js/value-ui.js"), "utf8");
 const milestones = readFileSync(resolve(root, "js/milestones.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-44"/);
+assert.match(sw, /const VERSION = "bh-45"/);
 assert.match(sw, /"js\/wrapped\.js"/);
 assert.match(sw, /"css\/wrapped\.css"/);
 assert.equal(html.includes("js/wrapped.js"), false, "wrapped stays out of the first script list");
