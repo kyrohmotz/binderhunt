@@ -1,0 +1,105 @@
+/* Since you were here: a small Hunt card, loaded after first paint. */
+.welcome-back{
+  flex:none;
+  width:100%;
+  min-width:0;
+  padding:8px 12px 0;
+}
+.welcome-back[hidden]{display:none !important}
+.welcome-back-card{
+  min-width:0;
+  max-width:100%;
+  background:var(--butter);
+  border:2.5px solid var(--ink);
+  border-radius:16px;
+  padding:8px 10px 10px;
+  box-shadow:3px 3px 0 var(--ink);
+}
+.welcome-back-card.quiet{
+  background:var(--sage);
+  padding:6px 10px;
+}
+.welcome-back-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+}
+.welcome-back-top .eyebrow{
+  margin:0;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.welcome-back-dismiss{
+  flex:none;
+  min-height:44px;
+  min-width:44px;
+  padding:0 12px;
+  border:2.5px solid var(--ink);
+  border-radius:999px;
+  background:#fff;
+  font-family:var(--display);
+  font-weight:700;
+  box-shadow:2px 2px 0 var(--ink);
+}
+.welcome-back-list{
+  list-style:none;
+  margin:6px 0 0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  max-height:none;
+  overflow:visible;
+}
+.welcome-back-line{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:6px 10px;
+  width:100%;
+  min-height:44px;
+  padding:8px 10px;
+  border:2px solid var(--ink);
+  border-radius:12px;
+  background:#fff;
+  text-align:left;
+  font:inherit;
+  color:inherit;
+  box-shadow:2px 2px 0 var(--ink);
+}
+.welcome-back-detail{
+  flex:none;
+  font-variant-numeric:tabular-nums;
+  font-weight:800;
+}
+.welcome-back-quiet{
+  margin:4px 0 0;
+  font-size:13px;
+  line-height:1.35;
+  color:var(--ink-2);
+}
+.welcome-back-dismiss:focus-visible,
+.welcome-back-line:focus-visible{
+  outline:3px solid var(--ink);
+  outline-offset:2px;
+}
+.welcome-back-dismiss:active,
+.welcome-back-line:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+html.reduce .welcome-back-dismiss:active,
+html.reduce .welcome-back-line:active{transform:none}
+@media (prefers-reduced-motion:reduce){
+  .welcome-back-dismiss:active,
+  .welcome-back-line:active{transform:none}
+}
+@media (min-width:1024px){
+  .welcome-back{
+    width:var(--deck-w,100%);
+    max-width:100%;
+    padding:6px 0 0;
+  }
+}

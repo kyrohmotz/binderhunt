@@ -1542,6 +1542,9 @@ function applyScrydex(){
   if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh();
   if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh();
   if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh();
+  if (window.BinderWelcomeBackUI && typeof BinderWelcomeBackUI.run === "function") {
+    try { BinderWelcomeBackUI.run(); } catch (e) {}
+  }
   ensureTargets().then(() => { if (scrydex.ready) paintDealsBadge(); }).catch(() => {});
 }
 /* The price cache is about 26MB. Parsing it on the page thread freezes swipes,
@@ -4128,6 +4131,25 @@ function scheduleSecondLook(){
   };
   if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2200 });
   else setTimeout(run, 900);
+}
+let welcomeBackAssets = null;
+function ensureWelcomeBack(){
+  if (window.BinderWelcomeBackUI) return Promise.resolve(window.BinderWelcomeBackUI);
+  if (!welcomeBackAssets) {
+    welcomeBackAssets = loadStyle("css/welcome-back.css")
+      .then(() => loadScript("js/price-watch.js"))
+      .then(() => ensureSecondLookCore())
+      .then(() => loadScript("js/welcome-back.js"))
+      .then(() => loadScript("js/welcome-back-ui.js"))
+      .then(() => window.BinderWelcomeBackUI);
+    welcomeBackAssets.catch(() => { welcomeBackAssets = null; });
+  }
+  return welcomeBackAssets;
+}
+function scheduleWelcomeBack(){
+  const run = () => { ensureWelcomeBack().catch(() => {}); };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2600 });
+  else setTimeout(run, 1100);
 }
 function ensureRelated(){
   if (window.BinderRelatedUI) return Promise.resolve(window.BinderRelatedUI);
@@ -9438,6 +9460,7 @@ paintContext();
 paintDiscovery();
 scheduleScrydex();
 scheduleSecondLook();
+scheduleWelcomeBack();
 loadMeta().then(() => {
   settleStoredFilters();
   backfillOwnedSets();

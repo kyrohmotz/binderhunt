@@ -18,7 +18,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/second-look.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/second-look-ui.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-44"/);
+assert.match(sw, /const VERSION = "bh-45"/);
 assert.match(sw, /"js\/second-look\.js"/);
 assert.match(sw, /"js\/second-look-ui\.js"/);
 assert.match(sw, /"css\/second-look\.css"/);
