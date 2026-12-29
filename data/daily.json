@@ -14377,13 +14377,23 @@
     },
     "2026-12-30": {
       "id": "ecard2-12",
-      "price": 9.97,
+      "price": 9.92,
       "variant": "normal",
       "printing": "Normal",
       "alts": 2,
       "source": "tcgplayer",
       "eur": 87.48,
-      "at": "2026-12-28T18:35:00Z"
+      "at": "2026-12-29T16:13:55Z"
+    },
+    "2026-12-31": {
+      "id": "swsh5-151",
+      "price": 16.23,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 1,
+      "source": "tcgplayer",
+      "eur": 15.69,
+      "at": "2026-12-29T16:13:55Z"
     }
   }
 }
