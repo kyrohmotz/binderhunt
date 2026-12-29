@@ -554,6 +554,7 @@
               kind: "wish",
               href: "value",
               text,
+              short: "Wishlist " + word + " " + money,
               detail: signed + (pctBit ? " · " + pctBit : "")
             });
           }
@@ -575,6 +576,7 @@
         name: mover.name,
         href: "card",
         text,
+        short: mover.name + " " + (mover.dir === "down" ? "down" : "up") + " " + money,
         detail: signed + (pct ? " · " + pct : "")
       });
     });
@@ -594,7 +596,7 @@
         text += ": " + top.name + " " + (top.dir === "down" ? "down" : "up") + " " + top.money + " (" + top.pctText + ")";
       }
       if (lineOk(text)) {
-        lines.push({ kind: "watch", href: "watch", id: top && top.id, name: top && top.name, text });
+        lines.push({ kind: "watch", href: "watch", id: top && top.id, name: top && top.name, text, short: label });
       }
     }
 
@@ -617,7 +619,7 @@
         text += ". " + top.name + " down " + top.delta.money;
       }
       if (lineOk(text)) {
-        lines.push({ kind: "look", href: "look", id: top && top.id, name: top && top.name, text });
+        lines.push({ kind: "look", href: "look", id: top && top.id, name: top && top.name, text, short: "Second Look: " + (label || (freshLook.length + " got cheaper")) });
       }
     }
 
@@ -634,7 +636,7 @@
       const text = setBits.length === 1
         ? "Set progress: " + top.setId + " gained " + top.gained + (top.gained === 1 ? " card" : " cards")
         : "Set progress: " + setBits.length + " sets grew";
-      if (lineOk(text) && top.gained > 0) lines.push({ kind: "set", href: "sets", setId: top.setId, text });
+      if (lineOk(text) && top.gained > 0) lines.push({ kind: "set", href: "sets", setId: top.setId, text, short: text });
     }
 
     const chaseBits = [];
@@ -647,25 +649,38 @@
     if (chaseBits.length) {
       const top = chaseBits[0];
       const text = "Chase progress: " + top.name + " gained " + top.gained + (top.gained === 1 ? " card" : " cards");
-      if (lineOk(text) && top.gained > 0) lines.push({ kind: "chase", href: "binders", text });
+      if (lineOk(text) && top.gained > 0) lines.push({ kind: "chase", href: "binders", text, short: text });
     }
 
     if (state.daily && state.daily.waiting) {
       const lastIso = prev && prev.dailyIso;
       const today = state.daily.iso;
       if (!lastIso || lastIso !== today) {
-        lines.push({ kind: "daily", href: "daily", text: "A new Daily Drop is waiting." });
+        lines.push({ kind: "daily", href: "daily", text: "A new Daily Drop is waiting.", short: "Daily Drop is waiting." });
       }
     }
 
     return lines.filter(line => line && lineOk(line.text));
   }
 
-  function quietLine(state) {
-    const total = state && moneyText(state.wishTotal);
-    if (!total) return "";
-    const text = "All quiet. Your wishlist is " + total + ".";
+  function quietLine() {
+    return "";
+  }
+
+  function shortText(line) {
+    const text = line && (line.short || line.text) || "";
     return lineOk(text) ? text : "";
+  }
+
+  function compact(lines) {
+    const list = (Array.isArray(lines) ? lines : []).filter(line => line && lineOk(line.text));
+    if (!list.length) return { headline: null, extras: [], rest: [], total: 0 };
+    const wishAt = list.findIndex(line => line.kind === "wish");
+    const ordered = wishAt > 0 ? [list[wishAt]].concat(list.filter((_, i) => i !== wishAt)) : list.slice();
+    const headline = ordered[0];
+    const extras = ordered.slice(1, 3);
+    const rest = ordered.slice(3);
+    return { headline, extras, rest, total: ordered.length, ordered };
   }
 
   function plan(input) {
@@ -698,11 +713,9 @@
     const lines = digestLines(prev, state, opts.cards || {});
     writeSnapshot(storage, snap);
     if (lines.length) {
-      return { show: true, reason: "changed", lines, quiet: "", snapshot: snap, wishTotal: state.wishTotal };
+      return { show: true, reason: "changed", lines, compact: compact(lines), quiet: "", snapshot: snap, wishTotal: state.wishTotal };
     }
-    const quiet = quietLine(state);
-    if (quiet) return { show: true, reason: "quiet", lines: [], quiet, snapshot: snap, wishTotal: state.wishTotal };
-    return { show: false, reason: "empty", lines: [], quiet: "", snapshot: snap };
+    return { show: false, reason: "empty", lines: [], compact: compact([]), quiet: "", snapshot: snap };
   }
 
   return {
@@ -720,6 +733,8 @@
     snapshotFrom,
     digestLines,
     quietLine,
+    shortText,
+    compact,
     dailyWaiting,
     plan
   };

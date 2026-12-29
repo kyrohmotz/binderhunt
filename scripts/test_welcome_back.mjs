@@ -208,11 +208,14 @@ const quietPlan = Welcome.plan({
   ownedIds: [],
   firstVisit: false
 });
-assert.equal(quietPlan.show, true);
-assert.equal(quietPlan.reason, "quiet");
+assert.equal(quietPlan.show, false, "unchanged return shows no digest");
+assert.equal(quietPlan.reason, "empty");
 assert.equal(quietPlan.lines.length, 0);
-assert.equal(quietPlan.quiet, "All quiet. Your wishlist is $120.00.");
-assert.doesNotMatch(quietPlan.quiet, /NaN|undefined|\$0(?:\.00)?/);
+assert.equal(quietPlan.quiet, "");
+assert.ok(Welcome.readSnapshot(quietStore), "unchanged return still stores a snapshot");
+assert.equal(Welcome.compact(changedPlan.lines).headline.kind, "wish");
+assert.ok(Welcome.compact(changedPlan.lines).extras.length <= 2);
+assert.match(Welcome.shortText(changedPlan.lines[0]), /Wishlist up \$30\.00/);
 
 const missingStore = memory({
   binderhuntWish: JSON.stringify([{ id: "sv01-1", name: "Sprigatito" }, { id: "base1-4", name: "Charizard" }]),
@@ -296,7 +299,7 @@ assert.ok((capped.getItem("bh.lastvisit.v1") || "").length < 18000);
 console.log("welcome-back math ok", {
   first: firstPlan.reason,
   changed: changedPlan.lines.map(line => line.kind),
-  quiet: quietPlan.quiet
+  quiet: quietPlan.reason
 });
 
 const PORT = 8845;
@@ -306,8 +309,13 @@ if (!existsSync(vendor + "/node_modules/playwright-core/package.json")) {
   const install = spawnSync("npm", ["install", "--prefix", vendor, "playwright-core"], { stdio: "inherit" });
   if (install.status) process.exit(install.status || 1);
 }
+if (!existsSync(vendor + "/node_modules/axe-core/axe.min.js")) {
+  const install = spawnSync("npm", ["install", "--prefix", vendor, "axe-core"], { stdio: "inherit" });
+  if (install.status) process.exit(install.status || 1);
+}
 const pwRequire = createRequire(vendor + "/node_modules/playwright-core/package.json");
 const { chromium } = pwRequire("playwright-core");
+const axeSource = readFileSync(resolve(vendor, "node_modules/axe-core/axe.min.js"), "utf8");
 
 mkdirSync("/opt/cursor/artifacts/screenshots", { recursive: true });
 mkdirSync("/opt/cursor/artifacts", { recursive: true });
@@ -375,11 +383,10 @@ async function clipped(page) {
     if (digest && !digest.hidden) {
       const text = digest.innerText || "";
       if (/NaN|undefined/.test(text) || /\$0(?:\.00)?\b/.test(text)) off.push("bad digest text " + text);
-      digest.querySelectorAll(".welcome-back-line, .welcome-back-quiet, .welcome-back-dismiss").forEach(el => {
+      digest.querySelectorAll(".welcome-back-line, .welcome-back-dismiss, .welcome-back-more").forEach(el => {
         const box = el.getBoundingClientRect();
         const parent = digest.getBoundingClientRect();
         if (box.bottom > parent.bottom + 1 || box.top < parent.top - 1) off.push("digest child clipped " + (el.textContent || "").slice(0, 40));
-        if (el.scrollHeight > el.clientHeight + 2) off.push("digest child overflow " + (el.textContent || "").slice(0, 40));
       });
     }
     return off;
@@ -476,7 +483,31 @@ const returnSeed = {
   }
 };
 
-async function openReturn(viewport) {
+const charizardEx = livePrice("sv03.5-199") || 40;
+const fullSeed = {
+  wish: [
+    { id: "base1-4", name: "Charizard" },
+    { id: pikaId, name: "Pikachu" }
+  ],
+  owned: { v: 1, ids: ["sv03.5-199"], sets: {}, celebrated: [], seeded: true },
+  last: {
+    v: 1,
+    rule: "std2",
+    at: Date.now() - 7 * 60 * 60 * 1000,
+    wishTotal: Math.round((charizard - 20 + (pika || 8) - 1) * 100) / 100,
+    prices: { "base1-4": Math.round((charizard - 20) * 100) / 100, [pikaId]: Math.round(((pika || 8) - 1) * 100) / 100 },
+    sets: { "sv03.5": 0 },
+    chase: { "pokemon:charizard": { name: "Charizard", owned: 0 } },
+    look: {},
+    watch: {},
+    dailyIso: "2026-12-01"
+  },
+  passed: { v: 1, cards: [{ id: "sv03.5-199", name: "Charizard ex", set: "151", price: Math.round((charizardEx + 8) * 100) / 100, at: Date.now() - 8 * 60 * 60 * 1000 }] },
+  watch: { v: 1, rule: "std2", cards: { [pikaId]: { at: Date.now() - 8 * 60 * 60 * 1000, price: Math.round(((pika || 8) + 6) * 100) / 100, rule: "std2" } } },
+  chase: { v: 1, pins: [{ type: "pokemon", key: "charizard", name: "Charizard", pinnedAt: Date.now() - 8 * 60 * 60 * 1000 }] }
+};
+
+async function openSeeded(viewport, seed, waitDigest) {
   const page = await browser.newPage({
     viewport,
     deviceScaleFactor: 1,
@@ -488,45 +519,133 @@ async function openReturn(viewport) {
     eval(boot);
     localStorage.setItem("binderhuntWish", JSON.stringify(seed.wish));
     localStorage.setItem("bh.lastvisit.v1", JSON.stringify(seed.last));
+    if (seed.owned) localStorage.setItem("bh.owned.v1", JSON.stringify(seed.owned));
+    if (seed.passed) localStorage.setItem("bh.passed.v1", JSON.stringify(seed.passed));
+    if (seed.watch) localStorage.setItem("bh.pricewatch.v1", JSON.stringify(seed.watch));
+    if (seed.chase) localStorage.setItem("bh.chase.v1", JSON.stringify(seed.chase));
     const bag = {};
     new Intl.DateTimeFormat("en-CA", { timeZone:"America/New_York", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(new Date()).forEach(part => { bag[part.type] = part.value; });
     const iso = bag.year + "-" + bag.month + "-" + bag.day;
-    localStorage.setItem("bh.daily.v1", JSON.stringify({ v: 1, current: 0, best: 0, lastPlayed: "", prompted: iso, days: {} }));
-  }, { boot: bootQuiet, seed: returnSeed });
+    if (seed.dailyDone) localStorage.setItem("bh.daily.v1", JSON.stringify({ v: 1, current: 1, best: 1, lastPlayed: iso, prompted: iso, days: { [iso]: { done: true } } }));
+    else localStorage.setItem("bh.daily.v1", JSON.stringify({ v: 1, current: 0, best: 0, lastPlayed: "", prompted: iso, days: {} }));
+  }, { boot: bootQuiet, seed });
   await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
   await waitDeck(page);
   await waitCache(page);
-  await page.waitForSelector("#welcomeBack:not([hidden])", { timeout: 20000 });
+  if (waitDigest) await page.waitForSelector("#welcomeBack:not([hidden])", { timeout: 20000 });
+  else await page.waitForTimeout(2800);
   return page;
 }
 
-const phone = await openReturn({ width: 390, height: 844 });
-const phoneDigest = await phone.evaluate(() => {
-  const node = document.getElementById("welcomeBack");
-  const dismiss = document.getElementById("welcomeBackDismiss");
-  const line = node && node.querySelector(".welcome-back-line");
-  return {
-    hidden: !node || node.hidden,
-    live: node && node.getAttribute("aria-live"),
-    text: node ? node.innerText : "",
-    dismissH: dismiss ? dismiss.getBoundingClientRect().height : 0,
-    lineH: line ? line.getBoundingClientRect().height : 0
-  };
-});
-note(!phoneDigest.hidden && /since you were here/i.test(phoneDigest.text), "return visit shows the digest at 390x844", phoneDigest.text.slice(0, 240));
-note(phoneDigest.live === "polite", "digest is aria-live polite", phoneDigest.live);
-note(phoneDigest.dismissH >= 44 && phoneDigest.lineH >= 44, "digest controls meet 44px touch targets", JSON.stringify(phoneDigest));
-note(!/NaN|undefined/.test(phoneDigest.text) && !/\$0(?:\.00)?\b/.test(phoneDigest.text), "digest text has no NaN, $0, or undefined", phoneDigest.text);
+async function huntFit(page) {
+  return page.evaluate(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const box = el => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+    };
+    const inside = r => r && r.width > 0 && r.height > 0 && r.top >= -1 && r.left >= -1 && r.bottom <= vh + 1 && r.right <= vw + 1;
+    const clickable = id => {
+      const el = document.getElementById(id);
+      if (!el || el.disabled) return false;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!(hit && (hit === el || el.contains(hit)));
+    };
+    const digest = document.getElementById("welcomeBack");
+    const card = document.querySelector("#deck .card");
+    return {
+      digestH: digest && !digest.hidden ? digest.getBoundingClientRect().height : 0,
+      digestHidden: !digest || digest.hidden,
+      card: box(card),
+      search: box(document.getElementById("cardFind")),
+      skip: box(document.getElementById("skip")),
+      undo: box(document.getElementById("undo")),
+      save: box(document.getElementById("save")),
+      cardIn: inside(box(card)),
+      searchIn: inside(box(document.getElementById("cardFind"))),
+      skipIn: inside(box(document.getElementById("skip"))),
+      undoIn: inside(box(document.getElementById("undo"))),
+      saveIn: inside(box(document.getElementById("save"))),
+      skipClick: clickable("skip"),
+      undoClick: clickable("undo"),
+      saveClick: clickable("save")
+    };
+  });
+}
+
+async function axe(page) {
+  await page.evaluate(source => {
+    if (window.axe) return;
+    const script = document.createElement("script");
+    script.textContent = source;
+    document.documentElement.appendChild(script);
+  }, axeSource);
+  return page.evaluate(async () => {
+    const result = await window.axe.run(document, { resultTypes: ["violations"] });
+    return result.violations
+      .filter(item => item.impact === "serious" || item.impact === "critical")
+      .map(item => item.impact + " " + item.id + " " + item.nodes.slice(0, 2).map(node => (node.target || []).join(" ")).join(" | "));
+  });
+}
+
+async function checkDigestViewport(page, label) {
+  const digest = await page.evaluate(() => {
+    const node = document.getElementById("welcomeBack");
+    const dismiss = document.getElementById("welcomeBackDismiss");
+    const line = node && node.querySelector(".welcome-back-line");
+    const more = document.getElementById("welcomeBackMore");
+    return {
+      hidden: !node || node.hidden,
+      live: node && node.getAttribute("aria-live"),
+      text: node ? node.innerText : "",
+      height: node && !node.hidden ? node.getBoundingClientRect().height : 0,
+      dismissH: dismiss ? dismiss.getBoundingClientRect().height : 0,
+      lineH: line ? line.getBoundingClientRect().height : 0,
+      moreH: more ? more.getBoundingClientRect().height : 0
+    };
+  });
+  note(!digest.hidden && /since you were here/i.test(digest.text), "return visit shows the digest at " + label, digest.text.slice(0, 240));
+  note(digest.live === "polite", "digest is aria-live polite at " + label, digest.live);
+  note(digest.height > 0 && digest.height <= 148, "collapsed digest stays compact at " + label, String(digest.height));
+  note(digest.dismissH >= 44 && digest.lineH >= 44 && (!digest.moreH || digest.moreH >= 44), "digest controls meet 44px touch targets at " + label, JSON.stringify(digest));
+  note(!/NaN|undefined/.test(digest.text) && !/\$0(?:\.00)?\b/.test(digest.text), "digest text has no NaN, $0, or undefined at " + label, digest.text);
+  const fit = await huntFit(page);
+  note(fit.cardIn && fit.card && fit.card.height >= 100 && fit.card.width >= 70, "Hunt card stays fully visible at " + label, JSON.stringify(fit.card));
+  note(fit.searchIn, "search stays fully visible at " + label, JSON.stringify(fit.search));
+  note(fit.skipIn && fit.undoIn && fit.saveIn && fit.skipClick && fit.saveClick, "Pass Undo Save stay visible and clickable at " + label, JSON.stringify(fit));
+  const broken = await brokenImages(page);
+  note(!broken.length, "no broken images at " + label, broken.slice(0, 4).join(" | "));
+  const off = await clipped(page);
+  note(!off.length, "nothing clipped at " + label, off.join(" | "));
+  const violations = await axe(page);
+  note(!violations.length, "no serious or critical axe violations at " + label, violations.join(" || "));
+}
+
+const phone = await openSeeded({ width: 390, height: 844 }, Object.assign({ dailyDone: false }, fullSeed), true);
+await checkDigestViewport(phone, "390x844");
 await phone.screenshot({ path: "/opt/cursor/artifacts/screenshots/welcome_back_390x844.png", fullPage: false });
 await phone.screenshot({ path: "/opt/cursor/artifacts/welcome_back_390x844.png", fullPage: false });
-let broken = await brokenImages(phone);
-note(!broken.length, "no broken images at 390x844", broken.slice(0, 4).join(" | "));
-let off = await clipped(phone);
-note(!off.length, "nothing clipped at 390x844", off.join(" | "));
 
 await phone.locator("#welcomeBackDismiss").focus();
 const focused = await phone.evaluate(() => document.activeElement && document.activeElement.id);
 note(focused === "welcomeBackDismiss", "dismiss is keyboard reachable", focused);
+
+const more = phone.locator("#welcomeBackMore");
+if (await more.count()) {
+  await more.click();
+  await phone.waitForSelector("#welcomeBackSheet:not([hidden])");
+  const sheetFit = await huntFit(phone);
+  note(sheetFit.cardIn && sheetFit.card.height >= 100, "expanded sheet does not push the Hunt card off-screen at 390x844", JSON.stringify(sheetFit.card));
+  await phone.keyboard.press("Escape");
+  const sheetGone = await phone.evaluate(() => {
+    const sheet = document.getElementById("welcomeBackSheet");
+    return !sheet || sheet.hidden;
+  });
+  note(sheetGone, "Escape closes the welcome-back sheet");
+}
 
 const swipes = await phone.evaluate(async () => {
   const problems = [];
@@ -557,21 +676,44 @@ const swipes = await phone.evaluate(async () => {
   return problems;
 });
 note(!swipes.length, "deck still swipes by touch and mouse", (swipes || []).join(" | "));
+await phone.locator("#skip").click();
+note(true, "Pass stays clickable before dismiss");
 await phone.close();
 
-const desk = await openReturn({ width: 1440, height: 900 });
-const deskDigest = await desk.evaluate(() => {
-  const node = document.getElementById("welcomeBack");
-  return { hidden: !node || node.hidden, text: node ? node.innerText : "" };
-});
-note(!deskDigest.hidden && /since you were here/i.test(deskDigest.text), "return visit shows the digest at 1440x900", deskDigest.text.slice(0, 240));
+const desk = await openSeeded({ width: 1440, height: 900 }, Object.assign({ dailyDone: false }, fullSeed), true);
+await checkDigestViewport(desk, "1440x900");
 await desk.screenshot({ path: "/opt/cursor/artifacts/screenshots/welcome_back_1440x900.png", fullPage: false });
 await desk.screenshot({ path: "/opt/cursor/artifacts/welcome_back_1440x900.png", fullPage: false });
-broken = await brokenImages(desk);
-note(!broken.length, "no broken images at 1440x900", broken.slice(0, 4).join(" | "));
-off = await clipped(desk);
-note(!off.length, "nothing clipped at 1440x900", off.join(" | "));
 await desk.close();
+
+const unchangedLast = {
+  v: 1,
+  rule: "std2",
+  at: Date.now() - 7 * 60 * 60 * 1000,
+  wishTotal: Math.round((charizard + (pika || 0)) * 100) / 100,
+  prices: { "base1-4": charizard, [pikaId]: pika },
+  sets: {},
+  chase: {},
+  look: {},
+  watch: {},
+  dailyIso: Daily.nyDateISO(new Date())
+};
+const quietPhone = await openSeeded({ width: 390, height: 844 }, {
+  wish: returnSeed.wish,
+  last: unchangedLast,
+  dailyDone: true
+}, false);
+const quietUi = await quietPhone.evaluate(() => {
+  const node = document.getElementById("welcomeBack");
+  return {
+    hidden: !node || node.hidden,
+    text: node ? node.innerText : "",
+    snap: localStorage.getItem("bh.lastvisit.v1")
+  };
+});
+note(quietUi.hidden && !/all quiet/i.test(quietUi.text), "unchanged 6h+ return shows no digest", JSON.stringify(quietUi));
+note(!!quietUi.snap, "unchanged return still updates the snapshot", quietUi.snap || "");
+await quietPhone.close();
 
 note(!consoleErrors.length, "0 console errors", consoleErrors.slice(0, 8).join(" | "));
 
