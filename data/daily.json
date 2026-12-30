@@ -14387,13 +14387,23 @@
     },
     "2026-12-31": {
       "id": "swsh5-151",
-      "price": 16.23,
+      "price": 16.22,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 15.69,
-      "at": "2026-12-29T16:13:55Z"
+      "at": "2026-12-30T16:02:16Z"
+    },
+    "2027-01-01": {
+      "id": "ex2-6",
+      "price": 83.87,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 65.98,
+      "at": "2026-12-30T16:02:17Z"
     }
   }
 }
