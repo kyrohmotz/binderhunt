@@ -191,6 +191,7 @@ let audioCtx = null;
 let setView = null;
 let binderView = null;
 let wishWatch = false;
+let wishWanted = false;
 let watchRendering = false;
 let dealsFrom = "shelf";
 let dealsOpenedAt = 0;
@@ -502,7 +503,28 @@ function loadSettings(){
     return { sound:!!raw.sound, haptics:raw.haptics !== false, reduce:raw.reduce === "on" || raw.reduce === "off" ? raw.reduce : "auto", currency:raw.currency === "EUR" ? "EUR" : "USD" };
   } catch (e) { return blank; }
 }
-function saveWish(){ try { localStorage.setItem("binderhuntWish", JSON.stringify(wish)); } catch (e) {} paintContext(); paintCount(); if (tab === "binders") renderBinders(); if (tab === "sets") renderSets(); if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh(); if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh(); if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh(); noteMilestones(); }
+function pruneMostWanted(){
+  if (window.BinderMostWanted) {
+    try { BinderMostWanted.prune(localStorage, wish); } catch (e) {}
+    return;
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem("bh.mostwanted.v1") || "null");
+    if (!raw || !Array.isArray(raw.ids)) return;
+    const keep = new Set(wish.map(card => card && card.id).filter(Boolean));
+    const ids = raw.ids.filter(id => keep.has(id));
+    if (ids.length !== raw.ids.length) localStorage.setItem("bh.mostwanted.v1", JSON.stringify({ v:1, ids }));
+  } catch (e) {}
+}
+function mostWantedOn(id){
+  if (window.BinderMostWantedUI) return BinderMostWantedUI.isOn(id);
+  try {
+    const raw = JSON.parse(localStorage.getItem("bh.mostwanted.v1") || "null");
+    const ids = raw && Array.isArray(raw.ids) ? raw.ids : [];
+    return ids.indexOf(id) !== -1 && wish.some(card => card && card.id === id);
+  } catch (e) { return false; }
+}
+function saveWish(){ try { localStorage.setItem("binderhuntWish", JSON.stringify(wish)); } catch (e) {} pruneMostWanted(); paintContext(); paintCount(); if (tab === "binders") renderBinders(); if (tab === "sets") renderSets(); if (tab === "value" && window.BinderValueUI) window.BinderValueUI.refresh(); if (tab === "dex" && window.BinderDexUI) window.BinderDexUI.refresh(); if (tab === "rips" && window.BinderRipsUI) window.BinderRipsUI.refresh(); noteMilestones(); }
 function saveBinders(){ try { localStorage.setItem(binderStorageKey(), JSON.stringify(binderState)); } catch (e) {} if (tab === "binders") renderBinders(); paintDiscovery(); paintRail(); noteMilestones(); }
 function saveFilters(){
   if (filters.set) rememberedSet = "";
@@ -3408,6 +3430,9 @@ function removeFromBinder(binder, id){
 }
 function removeFromWish(id){
   wish = wish.filter(c => c.id !== id);
+  if (window.BinderMostWanted) {
+    try { BinderMostWanted.remove(localStorage, id); } catch (e) {}
+  }
   saveWish();
   forgetWatch(id);
   announce("Removed from your wishlist. Binders that include it are unchanged.");
@@ -4251,6 +4276,51 @@ function compareDataReady(){
     ensureTargets().catch(() => null),
     typeof loadScrydex === "function" ? loadScrydex() : Promise.resolve()
   ]);
+}
+let mostWantedAssets = null;
+function mostWantedHooks(){
+  return {
+    storage: localStorage,
+    announce,
+    haptic: () => { if (settings.haptics) haptic(8); },
+    wish: () => wish,
+    priceOf: usdOf,
+    openCard: card => openProfile(cardCache.get(card.id) || card),
+    paintContext,
+    backShelf: () => { binderView = null; wishWatch = false; wishWanted = false; renderBinders(); },
+    backWish: () => { wishWanted = false; wishWatch = false; renderBinders(); const again = document.getElementById("mostWanted"); if (again) again.focus(); },
+    openWatch: () => { wishWanted = false; wishWatch = true; renderBinders(); const again = document.getElementById("watchDrops"); if (again) again.focus(); }
+  };
+}
+function mountMostWanted(){
+  if (!window.BinderMostWantedUI) return null;
+  window.BinderMostWantedUI.mount(mostWantedHooks());
+  return window.BinderMostWantedUI;
+}
+function ensureMostWanted(){
+  if (window.BinderMostWantedUI && window.BinderMostWanted) {
+    pruneMostWanted();
+    return Promise.resolve(mountMostWanted());
+  }
+  if (!mostWantedAssets) {
+    mostWantedAssets = loadStyle("css/mostwanted.css")
+      .then(() => loadScript("js/mostwanted.js"))
+      .then(() => loadScript("js/mostwanted-ui.js"))
+      .then(() => { pruneMostWanted(); return mountMostWanted(); });
+    mostWantedAssets.catch(() => { mostWantedAssets = null; });
+  }
+  return mostWantedAssets.then(() => mountMostWanted());
+}
+function openMostWanted(){
+  wishWanted = true;
+  wishWatch = false;
+  if (!(binderView && binderView.kind === "wish")) binderView = { kind:"wish" };
+  return ensureMostWanted().then(() => {
+    renderBinders();
+    const title = document.getElementById("wantedTitle");
+    if (title) title.setAttribute("tabindex", "-1");
+    if (title) title.focus();
+  }).catch(() => null);
 }
 function ensureCompare(){
   if (window.BinderCompareUI && window.BinderCompare) {
@@ -6452,7 +6522,7 @@ function renderBindersBody(root){
   spacer.setAttribute("aria-hidden", "true");
   addSlot.append(add, spacer);
   shelf.append(addSlot);
-  document.getElementById("openWish").onclick = () => { binderView = { kind:"wish" }; flipPage = 0; renderBinders(); };
+  document.getElementById("openWish").onclick = () => { binderView = { kind:"wish" }; flipPage = 0; wishWatch = false; wishWanted = false; renderBinders(); };
   document.getElementById("openDeals").onclick = () => openDeals("shelf");
   const secondLookBtn = document.getElementById("openSecondLook");
   if (secondLookBtn) secondLookBtn.onclick = () => openSecondLook();
@@ -6709,7 +6779,7 @@ function renderWishWatch(root){
   wrap.className = "watch-wrap";
   const tools = document.createElement("div");
   tools.className = "booktools";
-  tools.innerHTML = `<button class="chip" id="backBinders" type="button">All binders</button><button class="chip" id="watchDrops" type="button" aria-pressed="true">Price drops</button><button class="chip" id="openDeals" type="button">Deals</button><button class="chip" id="copyList" type="button">Copy list</button><button class="chip" id="shareCollection" type="button" aria-haspopup="dialog" aria-label="Share wishlist">Share</button>`;
+  tools.innerHTML = `<button class="chip" id="backBinders" type="button">All binders</button><button class="chip" id="watchDrops" type="button" aria-pressed="true">Price drops</button><button class="chip" id="mostWanted" type="button" aria-pressed="false">Most Wanted</button><button class="chip" id="openDeals" type="button">Deals</button><button class="chip" id="copyList" type="button">Copy list</button><button class="chip" id="shareCollection" type="button" aria-haspopup="dialog" aria-label="Share wishlist">Share</button>`;
   const title = document.createElement("h2");
   title.id = "watchListTitle";
   title.textContent = "Price drops";
@@ -6726,13 +6796,16 @@ function renderWishWatch(root){
     wrap.append(empty);
   }
   root.append(wrap);
-  document.getElementById("backBinders").onclick = () => { binderView = null; wishWatch = false; renderBinders(); };
+  document.getElementById("backBinders").onclick = () => { binderView = null; wishWatch = false; wishWanted = false; renderBinders(); };
   document.getElementById("watchDrops").onclick = () => {
     wishWatch = false;
+    wishWanted = false;
     renderBinders();
     const again = document.getElementById("watchDrops");
     if (again) again.focus();
   };
+  const mostWantedWatch = document.getElementById("mostWanted");
+  if (mostWantedWatch) mostWantedWatch.onclick = () => openMostWanted();
   document.getElementById("openDeals").onclick = () => openDeals("wish");
   document.getElementById("copyList").onclick = async () => {
     const text = "Wishlist\n" + wish.map(c => [c.name, c.set, c.number ? "#" + c.number : "", ownedIds.has(c.id) ? "owned" : "wanted", priceText(usdOf(c), "USD")].filter(Boolean).join(" — ")).join("\n");
@@ -6743,8 +6816,23 @@ function renderWishWatch(root){
   if (share && window.BinderShare) share.onclick = () => BinderShare.openCollection({ kind:"wish", name:"Wishlist", color:"#E4E7DA", cards:wish, ownedIds });
   paintContext();
 }
+function renderMostWanted(root){
+  if (window.BinderMostWantedUI) {
+    mountMostWanted();
+    BinderMostWantedUI.render(root);
+    return;
+  }
+  root.classList.add("reading");
+  root.innerHTML = `<div class="wanted-wrap"><div class="booktools"><button class="chip" id="backBinders" type="button">All binders</button></div><p class="fine">Loading Most Wanted…</p></div>`;
+  const back = document.getElementById("backBinders");
+  if (back) back.onclick = () => { binderView = null; wishWatch = false; wishWanted = false; renderBinders(); };
+  ensureMostWanted().then(() => {
+    if (binderView && binderView.kind === "wish" && wishWanted) renderBinders();
+  }).catch(() => {});
+}
 function renderCollection(root){
   const wishMode = binderView.kind === "wish";
+  if (wishMode && wishWanted) { renderMostWanted(root); return; }
   if (wishMode && wishWatch) { renderWishWatch(root); return; }
   const binder = wishMode ? null : binderState.binders.find(b => b.id === binderView.id);
   if (!wishMode && !binder) { binderView = null; renderBinders(); return; }
@@ -6763,7 +6851,7 @@ function renderCollection(root){
   const tools = document.createElement("div");
   tools.className = "booktools";
   tools.innerHTML = `<button class="chip" id="backBinders" type="button">All binders</button>` +
-    (wishMode ? `<button class="chip" id="watchDrops" type="button" aria-pressed="false">Price drops</button><button class="chip" id="openDeals" type="button">Deals</button><button class="chip" id="copyList" type="button">Copy list</button><button class="chip" id="shareCollection" type="button" aria-haspopup="dialog" aria-label="Share wishlist">Share</button>`
+    (wishMode ? `<button class="chip" id="watchDrops" type="button" aria-pressed="false">Price drops</button><button class="chip" id="mostWanted" type="button" aria-pressed="false">Most Wanted</button><button class="chip" id="openDeals" type="button">Deals</button><button class="chip" id="copyList" type="button">Copy list</button><button class="chip" id="shareCollection" type="button" aria-haspopup="dialog" aria-label="Share wishlist">Share</button>`
       : `<button class="chip" id="fillFrom" type="button">Fill from wishlist</button><button class="chip" id="discover" type="button">Swipe to discover</button><button class="chip" id="switchBinder" type="button">Switch</button><button class="chip" id="renameBinder" type="button">Rename</button><button class="chip" id="recolorBinder" type="button">Cover</button><button class="chip danger" id="deleteBinder" type="button">Delete</button><button class="chip" id="copyList" type="button">Copy list</button><button class="chip" id="shareCollection" type="button" aria-haspopup="dialog">Share</button>`);
   const stage = document.createElement("div");
   stage.className = "bookstage";
@@ -7319,9 +7407,11 @@ function renderCollection(root){
   book.addEventListener("pointerleave", () => {
     book.querySelectorAll(".sleeve.tilting").forEach(node => node.classList.remove("tilting"));
   });
-  document.getElementById("backBinders").onclick = () => { binderView = null; wishWatch = false; renderBinders(); };
+  document.getElementById("backBinders").onclick = () => { binderView = null; wishWatch = false; wishWanted = false; renderBinders(); };
   const watchDrops = document.getElementById("watchDrops");
-  if (watchDrops) watchDrops.onclick = () => { wishWatch = true; renderBinders(); const again = document.getElementById("watchDrops"); if (again) again.focus(); };
+  if (watchDrops) watchDrops.onclick = () => { wishWanted = false; wishWatch = true; renderBinders(); const again = document.getElementById("watchDrops"); if (again) again.focus(); };
+  const mostWantedBtn = document.getElementById("mostWanted");
+  if (mostWantedBtn) mostWantedBtn.onclick = () => openMostWanted();
   const openDealsBtn = document.getElementById("openDeals");
   if (openDealsBtn) openDealsBtn.onclick = () => openDeals("wish");
   document.getElementById("copyList").onclick = async () => {
@@ -7467,9 +7557,12 @@ function openMenu(anchor, card, binder){
   menu.style.top = Math.min(r.bottom + 4, window.innerHeight - 230) + "px";
   const owned = ownedIds.has(card.id);
   const ownText = owned ? "Undo got it" : "Got it!";
+  const wished = !binder && wish.some(item => item && item.id === card.id);
+  const wantedOn = wished && mostWantedOn(card.id);
   menu.innerHTML = `<button type="button" role="menuitem" id="menuOwn">${ownText}</button>` + (binder
     ? `<button type="button" role="menuitem" id="menuRemove">Remove from ${esc(binder.name)}</button>`
     : `<button type="button" role="menuitem" id="menuRemove">Remove from wishlist</button>`) +
+    (wished ? `<button type="button" role="menuitem" id="menuWanted">${wantedOn ? "Remove from Most Wanted" : "Mark as Most Wanted"}</button>` : "") +
     `<button type="button" role="menuitem" id="menuBinders">In binders</button>`;
   const ownBtn = document.getElementById("menuOwn");
   ownBtn.setAttribute("aria-label", ownText + (owned ? " for " + (card.name || "this card") : ". Mark " + (card.name || "this card") + " as owned"));
@@ -7482,6 +7575,14 @@ function openMenu(anchor, card, binder){
     else removeFromWish(card.id);
     closeMenu();
     renderBinders();
+  };
+  const menuWanted = document.getElementById("menuWanted");
+  if (menuWanted) menuWanted.onclick = () => {
+    closeMenu();
+    ensureMostWanted().then(ui => {
+      if (ui) ui.toggleCard(card);
+      if (tab === "binders") renderBinders();
+    }).catch(() => {});
   };
   document.getElementById("menuBinders").onclick = () => {
     closeMenu();
@@ -7909,7 +8010,7 @@ function rememberWatch(card){
 function refreshWatchSurfaces(){
   if (typeof paintRail === "function") paintRail();
   if (tab !== "binders" || watchRendering) return;
-  if (binderView && !(binderView.kind === "wish" && wishWatch)) return;
+  if (binderView && !(binderView.kind === "wish" && (wishWatch || wishWanted))) return;
   sideKey = "";
   renderBinders();
 }
@@ -9152,6 +9253,7 @@ function renderProfile(card){
       <div class="ownrow mine">
         <button class="chip ownchip" id="profileOwn" type="button" aria-pressed="${owned ? "true" : "false"}" aria-label="${esc(ownAria)}">${esc(ownLabel)}</button>
         <button class="chip wishchip" id="profileWish" type="button" aria-pressed="${onWish ? "true" : "false"}" aria-label="${esc(wishAria)}">${esc(wishFace)}</button>
+        ${onWish ? `<button class="chip profile-wanted" id="profileWanted" type="button" aria-pressed="${mostWantedOn(card.id) ? "true" : "false"}" aria-label="${esc((mostWantedOn(card.id) ? "Remove " : "Mark ") + (card.name || "this card") + (mostWantedOn(card.id) ? " from Most Wanted" : " as Most Wanted"))}">${mostWantedOn(card.id) ? "★ Most Wanted" : "☆ Most Wanted"}</button>` : ""}
         <button class="chip" id="profileCompare" type="button" aria-pressed="${compareCount() && (() => { try { const raw = JSON.parse(localStorage.getItem("bh.compare.v1") || "null"); return !!(raw && raw.cards && raw.cards.some(item => item && item.id === card.id)); } catch (e) { return false; } })() ? "true" : "false"}" aria-label="${esc("Add to Compare. " + (card.name || "This card"))}">Add to Compare</button>
         ${binder ? `<button class="chip" id="profileBinder" type="button">${inBinder ? "In " + esc(binder.name) : "Add to " + esc(binder.name)}</button>` : ""}
         <p class="fine">${owned ? "You have it. Every binder shows it as owned." : "Tap Got it! once it's in your hands. Every binder updates."}</p>
@@ -9190,6 +9292,13 @@ function renderProfile(card){
   document.getElementById("profileWish").onclick = () => {
     if (onWish) removeFromWish(card.id); else addWish(card);
     renderProfile(cardCache.get(card.id) || card);
+  };
+  const profileWanted = document.getElementById("profileWanted");
+  if (profileWanted) profileWanted.onclick = () => {
+    ensureMostWanted().then(ui => {
+      if (ui) ui.toggleCard(cardCache.get(card.id) || card);
+      renderProfile(cardCache.get(card.id) || card);
+    }).catch(() => {});
   };
   const compareBtn = document.getElementById("profileCompare");
   if (compareBtn) compareBtn.onclick = () => addToCompare(cardCache.get(card.id) || card);
@@ -9572,7 +9681,7 @@ function openOnboard(mode){
 function skipOnboard(){
   if (window.BinderOnboard && typeof BinderOnboard.skip === "function") BinderOnboard.skip();
 }
-receivedShareAtOpen = !!(window.BinderShare && typeof BinderShare.readQuery === "function" && BinderShare.readQuery(location.search));
+receivedShareAtOpen = !!(window.BinderShare && typeof BinderShare.readQuery === "function" && BinderShare.readQuery(location.search)) || (function(){ try { return new URLSearchParams(location.search).get("share") === "wanted"; } catch (e) { return false; } })();
 try {
   ownedMissingAtOpen = localStorage.getItem(OWNED_KEY) == null;
   filtersMissingAtOpen = localStorage.getItem("bh.filters.v3") == null;
@@ -9805,14 +9914,16 @@ function bootPwa(){
 restart(receivedShareAtOpen && filtersMissingAtOpen ? { skipFilterWrite:true } : undefined);
 const deepId = new URLSearchParams(location.search).get("card");
 const shareView = window.BinderShare ? BinderShare.readQuery(location.search) : null;
-if (!deepId && !shareView && firstVisitHunt()) {
+const wantedShare = (function(){ try { return new URLSearchParams(location.search).get("share") === "wanted"; } catch (e) { return false; } })();
+if (!deepId && !shareView && !wantedShare && firstVisitHunt()) {
   bhOnboardPending = true;
   openOnboard("first");
 }
 countPage();
 bootPwa();
-if (deepId && !shareView) hydrate({ id:deepId }).then(card => { if (card && !card.digital) openProfile(card); }).catch(() => announce("That card link didn't load."));
+if (deepId && !shareView && !wantedShare) hydrate({ id:deepId }).then(card => { if (card && !card.digital) openProfile(card); }).catch(() => announce("That card link didn't load."));
 if (shareView && window.BinderShare) BinderShare.present(shareView, { received:true });
+if (wantedShare) ensureMostWanted().then(ui => { if (ui) ui.presentReceived(location.search); }).catch(() => {});
 
 window.BHDailyHost = {
   get filters(){ return filters; },
