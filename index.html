@@ -286,6 +286,11 @@ h2,h3{font-family:var(--display);font-weight:700;line-height:1.2}
   .rail .eyebrow,.rail .kicker{font-family:var(--display);font-style:normal;letter-spacing:0;text-transform:none}
 }
 .context{justify-self:center;max-width:100%;background:var(--paper-2);border:2.5px solid var(--ink);border-radius:999px;padding:6px 12px;font-family:var(--display);font-weight:600;box-shadow:3px 3px 0 var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:340px){
+  .top{gap:4px;padding-left:6px;padding-right:6px}
+  .stage .word{font-size:18px}
+  .context{padding-left:8px;padding-right:8px}
+}
 .iconbtn{width:44px;height:44px;border-radius:14px;border:2.5px solid var(--ink);background:var(--paper-2);box-shadow:3px 3px 0 var(--ink);font-size:20px;display:grid;place-items:center}
 .iconbtn:active,.chip:active,.act:active,.tabbtn:active{transform:scale(.96)}
 .chipbar{position:relative;min-width:0;flex:none}

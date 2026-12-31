@@ -298,10 +298,20 @@ try {
   await overlapPage.close();
 
   const widths = [];
-  for (let width = 320; width <= 1440; width += 16) widths.push(width);
-  [430, 431, 432, 1440].forEach(width => { if (!widths.includes(width)) widths.push(width); });
+  for (let width = 320; width <= 1440; width += 8) widths.push(width);
+  [375, 390, 414, 430, 431, 432, 1440].forEach(width => { if (!widths.includes(width)) widths.push(width); });
   widths.sort((a, b) => a - b);
-  for (const n of [1, 3]) {
+  async function settleBar(page) {
+    await page.evaluate(() => new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    await page.waitForFunction(() => {
+      const context = document.getElementById("context");
+      const top = document.querySelector(".stage .top");
+      return !!(context && top && context.getBoundingClientRect().width > 0 && top.getBoundingClientRect().height > 0);
+    }, null, { timeout: 5000 });
+  }
+  for (const n of [0, 1, 3]) {
     const bar = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     bar.setDefaultTimeout(25000);
     await bar.addInitScript(boot);
@@ -311,14 +321,16 @@ try {
         { id: "base1-2", name: "Blastoise", set: "Base", setId: "base1", number: "2" },
         { id: "base1-15", name: "Venusaur", set: "Base", setId: "base1", number: "15" }
       ];
-      localStorage.setItem("bh.compare.v1", JSON.stringify({ v: 1, cards: cards.slice(0, count) }));
+      if (!count) localStorage.removeItem("bh.compare.v1");
+      else localStorage.setItem("bh.compare.v1", JSON.stringify({ v: 1, cards: cards.slice(0, count) }));
     }, n);
     await bar.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-    await bar.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+    if (n) await bar.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+    else await bar.waitForSelector("#context", { timeout: 15000 });
     for (const width of widths) {
       await bar.setViewportSize({ width, height: width >= 1024 ? 900 : 844 });
       await bar.evaluate(() => window.dispatchEvent(new Event("resize")));
-      await sleep(40);
+      await settleBar(bar);
       const layout = await bar.evaluate(() => {
         const context = document.getElementById("context");
         const gears = [...document.querySelectorAll("[data-gear]")].filter(el => el.getClientRects().length);
@@ -345,19 +357,50 @@ try {
           pillBox: pillBox ? { w: pillBox.width, h: pillBox.height, l: pillBox.left, r: pillBox.right, t: pillBox.top, b: pillBox.bottom } : null,
           pillVisible: !!(pillBox && pillBox.width >= 44 && pillBox.height >= 44 && pillBox.left >= -1 && pillBox.right <= window.innerWidth + 1 && pillBox.top >= -1),
           overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 || (top && top.scrollWidth > top.clientWidth + 1),
-          pillLabel: pill ? pill.getAttribute("aria-label") : ""
+          pillLabel: pill ? pill.getAttribute("aria-label") : "",
+          pillHidden: !pill || pill.hidden,
+          pillCompact: !!(pill && pill.classList.contains("compact")),
+          pillText: pill ? pill.textContent.trim() : "",
+          pillCount: pill && pill.querySelector(".compare-pill-count") ? pill.querySelector(".compare-pill-count").textContent.trim() : "",
+          pillIcon: !!(pill && pill.querySelector(".compare-pill-icon"))
         };
       });
       const tag = width + "px " + n + " card" + (n === 1 ? "" : "s");
+      const pillChoice = n === 0
+        ? layout.pillHidden
+        : layout.pillCompact
+          ? layout.pillIcon && layout.pillCount === String(n)
+          : layout.pillText === "Compare (" + n + ")";
       const ok = layout.contextText === "All cards"
         && layout.contextScroll <= layout.contextClient
         && layout.gear && Math.round(layout.gear.w) === 44 && Math.round(layout.gear.h) === 44
         && !layout.wordClip && layout.wordText === "BinderHunt"
         && !layout.wrap
-        && layout.pillVisible
+        && (n === 0 || layout.pillVisible)
         && !layout.overflow
-        && layout.pillLabel === (n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards");
+        && pillChoice
+        && (n === 0 || layout.pillLabel === (n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards"));
       note(ok, tag + " top bar stays intact", JSON.stringify(layout));
+    }
+    if (n === 1) {
+      for (const width of [320, 390, 431, 768, 1440]) {
+        await bar.setViewportSize({ width, height: width >= 1024 ? 900 : 844 });
+        await bar.evaluate(() => window.dispatchEvent(new Event("resize")));
+        await settleBar(bar);
+        await bar.evaluate(() => {
+          const close = document.getElementById("closeProfile");
+          if (close && document.getElementById("profile") && !document.getElementById("profile").hidden) close.click();
+        });
+        await bar.click("#comparePill");
+        await bar.waitForSelector("#compareSheet:not([hidden])", { timeout: 15000 });
+        const opened = await bar.evaluate(() => {
+          const sheet = document.getElementById("compareSheet");
+          return !!(sheet && !sheet.hidden && sheet.querySelector(".compare-table"));
+        });
+        note(opened, width + "px opens Compare from the pill");
+        await bar.keyboard.press("Escape");
+        await bar.waitForFunction(() => document.getElementById("compareSheet") && document.getElementById("compareSheet").hidden, null, { timeout: 5000 });
+      }
     }
     await bar.close();
   }
