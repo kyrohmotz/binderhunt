@@ -102,8 +102,9 @@
       ? `<p class="fine">A right swipe saves a card, and Got it! marks one you own. Both totals show up here.</p>`
       : `<p class="fine">Raw near-mint prices, in US dollars, from the cached history. Estimates, not financial advice.</p>`;
     const trade = `<section class="value-card value-trade"><h3 class="value-h">Trade Check</h3><p class="fine">Compare what you give and what you get. Card-show vendor credit is one tap away.</p><button class="go" type="button" id="openTradeCheck">Trade Check</button></section>`;
+    const compare = `<section class="value-card value-compare"><h3 class="value-h">Compare</h3><p class="fine">Put up to 3 cards side by side. Prices come from the cached files.</p><button class="go" type="button" id="openCompareValue">Open Compare</button></section>`;
     const wrapped = `<section class="value-card value-wrapped" aria-labelledby="wrappedCardTitle"><p class="eyebrow">Year in review</p><h3 class="value-h" id="wrappedCardTitle">Your 2026 Wrapped</h3><p class="fine">A pastel recap of the cards, prices, and chase already saved in this browser.</p><button class="go" type="button" data-open-wrapped>Open Wrapped</button></section>`;
-    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}${wrapped}${trade}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
+    return `<div class="value-wrap"><p class="kicker">Your cards</p><h2 class="value-title">Collection value</h2>${intro}${wrapped}${trade}${compare}<div id="milestoneHost"></div><div class="value-pair">${ownedCard}${wishCard}</div>${gap}${spark}${movers}</div>`;
   }
 
   function summary(data) {
@@ -127,6 +128,8 @@
     if (hunt) hunt.onclick = () => { if (typeof showTab === "function") showTab("hunt"); };
     const tradeBtn = document.getElementById("openTradeCheck");
     if (tradeBtn) tradeBtn.onclick = () => { if (typeof openTradeCheck === "function") openTradeCheck(); };
+    const compareBtn = document.getElementById("openCompareValue");
+    if (compareBtn) compareBtn.onclick = () => { if (typeof openCompare === "function") openCompare(compareBtn); };
     const byId = new Map();
     data.owned.rows.concat(data.wish.rows).forEach(row => { if (!byId.has(row.id)) byId.set(row.id, row); });
     rootEl.querySelectorAll("[data-value-card]").forEach(btn => {

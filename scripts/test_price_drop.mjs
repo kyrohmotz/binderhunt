@@ -183,7 +183,41 @@ const live = await ev(`(async () => {
   streamDone = true;
   paused = true;
   loading = false;
-  const ids = ["sv08.5-161", "me02-130"];
+  const ids = [];
+  const cacheIds = Object.keys(scrydex.cards || {});
+  const candidates = [];
+  cacheIds.forEach(id => {
+    const rec = scrydex.cards[id];
+    if (!rec || rec.missing || !Array.isArray(rec.history)) return;
+    const names = [...new Set(rec.history.map(row => row && row.v).filter(Boolean))];
+    const hit = names.some(name => {
+      const points = rec.history.filter(row => row && row.v === name && row.m > 0).map(row => {
+        const m = String(row.d || "").match(/(\\d{4})[/-](\\d{1,2})[/-](\\d{1,2})/);
+        return m ? { t: Date.UTC(+m[1], +m[2] - 1, +m[3]), value: row.m } : null;
+      }).filter(Boolean).sort((a, b) => a.t - b.t);
+      if (points.length < 2) return false;
+      const last = points[points.length - 1];
+      const target = last.t - 30 * 86400000;
+      let prev = null;
+      points.forEach(point => { if (point.t <= target && point.value > 0) prev = point; });
+      if (!prev) return false;
+      const lag = (last.t - prev.t) / 86400000;
+      if (!(lag >= 30 && lag <= 45)) return false;
+      const pct = (prev.value - last.value) / prev.value * 100;
+      return Number.isFinite(pct) && pct >= 10;
+    });
+    if (hit) candidates.push(id);
+  });
+  for (const id of candidates) {
+    if (ids.length >= 2) break;
+    try {
+      const card = await hydrate({ id });
+      if (card && priceDrop(card)) ids.push(id);
+    } catch (e) {}
+  }
+  if (!ids.length) {
+    problems.push("no cached card currently qualifies for a 10% drop");
+  }
   const cards = [];
   for (const id of ids) {
     try { cards.push(await hydrate({ id })); }
