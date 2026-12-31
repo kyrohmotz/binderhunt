@@ -30,7 +30,7 @@ const core = readFileSync(resolve(root, "js/welcome-back.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/welcome-back-ui.js"), "utf8");
 const css = readFileSync(resolve(root, "css/welcome-back.css"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-45"/);
+assert.match(sw, /const VERSION = "bh-46"/);
 assert.match(sw, /"js\/welcome-back\.js"/);
 assert.match(sw, /"js\/welcome-back-ui\.js"/);
 assert.match(sw, /"css\/welcome-back\.css"/);

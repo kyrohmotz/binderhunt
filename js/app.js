@@ -3452,7 +3452,8 @@ function blocking(){
   const trade = document.getElementById("tradeSheet");
   const wrapped = document.getElementById("wrappedSheet");
   const ideas = document.getElementById("pageIdeasSheet");
-  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || (ideas && !ideas.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
+  const compare = document.getElementById("compareSheet");
+  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || (ideas && !ideas.hidden) || (compare && !compare.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
 }
 function keepSwipeFocus(trigger){
   const box = document.getElementById("hapticSwitch");
@@ -4164,6 +4165,128 @@ function ensureRelated(){
     relatedAssets.catch(() => { relatedAssets = null; });
   }
   return relatedAssets;
+}
+let compareAssets = null;
+function compareCount(){
+  try {
+    const raw = JSON.parse(localStorage.getItem("bh.compare.v1") || "null");
+    const cards = raw && Array.isArray(raw.cards) ? raw.cards : [];
+    return cards.length;
+  } catch (e) { return 0; }
+}
+function compareSnapshot(card){
+  if (!card || !card.id) return null;
+  return {
+    id: card.id,
+    name: card.name || "Card",
+    set: card.set || "",
+    setId: card.setId || "",
+    number: card.number || card.localId || "",
+    rarity: card.rarity && card.rarity !== "—" ? card.rarity : "",
+    artist: card.artist || "",
+    img: card.img || card.image || "",
+    thumb: card.thumb || card.img || ""
+  };
+}
+function compareFacts(card){
+  const id = card && card.id;
+  const full = (id && cardCache.get(id)) || card || {};
+  const rec = id ? scryRecord({ id }) : null;
+  const quote = rec && window.BinderRawPrice ? BinderRawPrice.headline(rec) : (id ? cacheHeadline({ id }) : null);
+  const variant = full.variants ? selectedVariant(full) : (quote ? { key: quote.variant, market: quote.price } : null);
+  const shown = full.variants ? printingMoney(full, selectedVariant(full)) : null;
+  const price = (quote && pos(quote.price)) || (shown && shown.currency === "USD" ? pos(shown.amount) : null) || pos(usdOf(full));
+  let moves = { "7d": null, "30d": null, "90d": null };
+  if (id && priceHistoryReady && priceHistoryFile && window.BinderPriceHistory && quote) {
+    const entry = Object.prototype.hasOwnProperty.call(priceHistoryFile.cards, id) ? priceHistoryFile.cards[id] : null;
+    const names = entry && typeof entry === "object" ? Object.keys(entry) : [];
+    const name = names.length ? chosenVariant(names, quote.variant) : "";
+    const packed = entry && name ? entry[name] : null;
+    const points = packed ? BinderPriceHistory.unpack(packed) : [];
+    moves = BinderPriceHistory.movesFor(points);
+  } else if (full.variants) {
+    moves = historyModel(full).moves || moves;
+  }
+  let psa10 = null;
+  let psa9 = null;
+  if (rec && quote) {
+    const gradedNames = [...new Set((rec.graded || []).map(p => p && p.variant).filter(Boolean))];
+    const gradedName = gradedNames.length ? chosenVariant(gradedNames, quote.variant) : "";
+    const rows = gradedName ? (rec.graded || []).filter(p => p && p.variant === gradedName && p.company === "PSA") : [];
+    const ten = rows.find(p => String(p.grade) === "10");
+    const nine = rows.find(p => String(p.grade) === "9");
+    psa10 = ten ? pos(ten.market) : null;
+    psa9 = nine ? pos(nine.market) : null;
+  }
+  const targets = window.BinderTargets ? BinderTargets.read(localStorage) : {};
+  const target = id && targets[id] ? targets[id].price : null;
+  return {
+    price,
+    updated: id ? priceUpdatedLabel({ id }) : "",
+    moves,
+    psa10,
+    psa9,
+    target,
+    owned: !!(id && ownedIds.has(id)),
+    wish: !!(id && wish.some(item => item.id === id)),
+    set: full.set || card.set || "",
+    rarity: (full.rarity && full.rarity !== "—" ? full.rarity : "") || (card.rarity || ""),
+    artist: full.artist || card.artist || (rec && rec.illustrator) || ""
+  };
+}
+function mountCompare(){
+  if (!window.BinderCompareUI) return null;
+  window.BinderCompareUI.mount({
+    storage: localStorage,
+    announce,
+    toast: showToast,
+    facts: compareFacts,
+    openProfile: card => openProfile(cardCache.get(card.id) || card)
+  });
+  return window.BinderCompareUI;
+}
+function compareDataReady(){
+  return Promise.all([
+    ensurePriceHistory(),
+    ensureTargets().catch(() => null),
+    typeof loadScrydex === "function" ? loadScrydex() : Promise.resolve()
+  ]);
+}
+function ensureCompare(){
+  if (window.BinderCompareUI && window.BinderCompare) {
+    return compareDataReady().then(() => mountCompare());
+  }
+  if (!compareAssets) {
+    compareAssets = loadStyle("css/compare.css")
+      .then(() => loadScript("js/compare.js"))
+      .then(() => loadScript("js/compare-ui.js"))
+      .then(() => compareDataReady())
+      .then(() => mountCompare());
+    compareAssets.catch(() => { compareAssets = null; });
+  }
+  return compareAssets.then(() => compareDataReady().then(() => mountCompare()));
+}
+function openCompare(from){
+  return ensureCompare().then(ui => {
+    if (!ui) return null;
+    ui.open(from || document.activeElement);
+    const ids = window.BinderCompare ? BinderCompare.read(localStorage).cards.map(card => card.id) : [];
+    Promise.all(ids.map(id => hydrate({ id }).catch(() => null))).then(() => {
+      if (ui.isOpen()) ui.paint();
+    });
+    return ui;
+  }).catch(() => null);
+}
+function addToCompare(card){
+  const snap = compareSnapshot(cardCache.get(card && card.id) || card);
+  if (!snap) return Promise.resolve(null);
+  return ensureCompare().then(ui => ui ? ui.addCard(snap) : null).catch(() => null);
+}
+function scheduleCompare(){
+  if (compareCount() < 1) return;
+  const run = () => { ensureCompare().catch(() => {}); };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2400 });
+  else setTimeout(run, 1000);
 }
 let valueAssets = null;
 let dexAssets = null;
@@ -6269,6 +6392,7 @@ function renderBindersBody(root){
     <button class="movers-row second-look-row" id="openSecondLook" type="button"><span class="deals-copy"><span class="eyebrow">Passed cards</span><b>Second Look</b><span class="fine">Cards you passed. Come back if one got cheaper.</span></span></button>
     <button class="movers-row" id="openMovers" type="button"><span class="deals-copy"><span class="eyebrow">Cached market</span><b>Market movers</b><span class="fine">Risers and fallers over 7 and 30 days.</span></span></button>
     <button class="plan-shelf" id="openPlan" type="button"><span class="deals-copy"><span class="eyebrow">This month</span><b>Buy plan</b><span class="fine">Wishlist cards that fit the number you picked.</span></span></button>
+    <button class="movers-row" id="openCompareShelf" type="button"><span class="deals-copy"><span class="eyebrow">Side by side</span><b>Compare</b><span class="fine">Up to 3 cards. Prices from the cached files.</span></span></button>
     <button class="import-row" id="openImportShelf" type="button"><span class="deals-copy"><span class="eyebrow">Collection</span><b>Import collection</b><span class="fine">Collectr, TCGplayer, or any CSV.</span></span></button>
     <div class="shelf-head"><h2 class="shelf-title">Your binders</h2><p class="fine">Right-swipe always lands on your wishlist. A themed binder is another home for the same card.</p></div>
     <div class="shelf-scene"><div class="shelf" id="shelf"></div></div>`;
@@ -6337,6 +6461,8 @@ function renderBindersBody(root){
   if (moversBtn) moversBtn.onclick = () => openMovers();
   const planBtn = document.getElementById("openPlan");
   if (planBtn) planBtn.onclick = () => openPlan();
+  const compareShelf = document.getElementById("openCompareShelf");
+  if (compareShelf) compareShelf.onclick = () => openCompare(compareShelf);
   const importShelf = document.getElementById("openImportShelf");
   if (importShelf) importShelf.onclick = () => openImport();
   document.getElementById("shareWish").onclick = () => {
@@ -9026,6 +9152,7 @@ function renderProfile(card){
       <div class="ownrow mine">
         <button class="chip ownchip" id="profileOwn" type="button" aria-pressed="${owned ? "true" : "false"}" aria-label="${esc(ownAria)}">${esc(ownLabel)}</button>
         <button class="chip wishchip" id="profileWish" type="button" aria-pressed="${onWish ? "true" : "false"}" aria-label="${esc(wishAria)}">${esc(wishFace)}</button>
+        <button class="chip" id="profileCompare" type="button" aria-pressed="${compareCount() && (() => { try { const raw = JSON.parse(localStorage.getItem("bh.compare.v1") || "null"); return !!(raw && raw.cards && raw.cards.some(item => item && item.id === card.id)); } catch (e) { return false; } })() ? "true" : "false"}" aria-label="${esc("Add to Compare. " + (card.name || "This card"))}">Add to Compare</button>
         ${binder ? `<button class="chip" id="profileBinder" type="button">${inBinder ? "In " + esc(binder.name) : "Add to " + esc(binder.name)}</button>` : ""}
         <p class="fine">${owned ? "You have it. Every binder shows it as owned." : "Tap Got it! once it's in your hands. Every binder updates."}</p>
       </div>
@@ -9064,6 +9191,8 @@ function renderProfile(card){
     if (onWish) removeFromWish(card.id); else addWish(card);
     renderProfile(cardCache.get(card.id) || card);
   };
+  const compareBtn = document.getElementById("profileCompare");
+  if (compareBtn) compareBtn.onclick = () => addToCompare(cardCache.get(card.id) || card);
   const pb = document.getElementById("profileBinder");
   if (pb && binder) pb.onclick = () => { if (!inBinder) addToBinder(binder, card); renderProfile(card); };
   const tradeGive = document.getElementById("profileTradeGive");
@@ -9255,6 +9384,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     const showcase = document.getElementById("showcase");
     if (showcase && !showcase.hidden) { closeShowcase(); return; }
+    if (window.BinderCompareUI && BinderCompareUI.isOpen && BinderCompareUI.isOpen()) { BinderCompareUI.close(); return; }
     if (menu && !menu.hidden) { closeMenu(); return; }
     const onboardLayer = document.getElementById("onboard");
     if (onboardLayer && !onboardLayer.hidden) { skipOnboard(); return; }
@@ -9461,6 +9591,7 @@ paintDiscovery();
 scheduleScrydex();
 scheduleSecondLook();
 scheduleWelcomeBack();
+scheduleCompare();
 loadMeta().then(() => {
   settleStoredFilters();
   backfillOwnedSets();

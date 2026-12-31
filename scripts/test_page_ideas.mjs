@@ -21,7 +21,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/page-ideas.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/page-ideas-ui.js"), "utf8");
-assert.match(sw, /const VERSION = "bh-45"/);
+assert.match(sw, /const VERSION = "bh-46"/);
 assert.match(sw, /"js\/page-ideas\.js"/);
 assert.match(sw, /"js\/page-ideas-ui\.js"/);
 assert.match(sw, /"css\/page-ideas\.css"/);

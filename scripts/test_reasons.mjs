@@ -16,7 +16,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const css = readFileSync(resolve(root, "css/reasons.css"), "utf8");
 const source = readFileSync(resolve(root, "js/reasons.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-45"/);
+assert.match(sw, /const VERSION = "bh-46"/);
 assert.match(sw, /"js\/reasons\.js"/);
 assert.match(sw, /"css\/reasons\.css"/);
 assert.match(html, /js\/reasons\.js/);

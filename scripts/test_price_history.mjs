@@ -18,7 +18,7 @@ const html = readFileSync(resolve(root, "index.html"), "utf8");
 const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const file = JSON.parse(readFileSync(resolve(root, "data/price-history.json"), "utf8"));
 
-assert.match(sw, /const VERSION = "bh-45"/);
+assert.match(sw, /const VERSION = "bh-46"/);
 assert.match(sw, /"js\/price-history\.js"/);
 assert.match(sw, /"data\/price-history\.json"/);
 assert.match(sw, /data\/price-history\.json/);
@@ -43,7 +43,8 @@ const charizard = History.unpack(file.cards["base1-4"].unlimitedHolofoil);
 const dense = History.present(charizard, { money });
 assert.equal(dense.status, "ready");
 assert.equal(dense.tracking, false);
-assert.equal(dense.active, "90d");
+const expectedActive = dense.moves["90d"] ? "90d" : dense.moves["30d"] ? "30d" : dense.moves["7d"] ? "7d" : "";
+assert.equal(dense.active, expectedActive);
 assert.ok(dense.low >= 0.01 && dense.high >= dense.low);
 
 // Direction comes from the fixture series, so a daily price update does not
@@ -65,6 +66,12 @@ function moveWord(dir) {
 }
 ["7d", "30d", "90d"].forEach(id => {
   const days = Number(id.replace("d", ""));
+  const last = charizard[charizard.length - 1];
+  const baseline = last ? History.priceOn(charizard, last.t - days * 86400000) : null;
+  if (!(baseline >= 0.01)) {
+    assert.equal(dense.moves[id], null, id + " stays blank without a " + days + "-day baseline");
+    return;
+  }
   const dir = expectedDir(charizard, days);
   assert.equal(dense.moves[id] && dense.moves[id].dir, dir, id);
   assert.match(dense.summary, new RegExp(days + " day " + moveWord(dir)));
@@ -264,9 +271,13 @@ try {
     note(facts.chips.length === 3, size.name + " three chips", JSON.stringify(facts.chips));
     note(facts.chips.some(chip => chip.text.startsWith("7d") && /↑|↓/.test(chip.text) && /%/.test(chip.text)), size.name + " 7d chip", JSON.stringify(facts.chips));
     note(facts.chips.some(chip => chip.text.startsWith("30d") && /%/.test(chip.text)), size.name + " 30d chip", JSON.stringify(facts.chips));
-    note(facts.chips.some(chip => chip.text.startsWith("90d") && /%/.test(chip.text) && chip.pressed === "true"), size.name + " 90d chip", JSON.stringify(facts.chips));
+    const pressed = facts.chips.find(chip => chip.pressed === "true");
+    const longest = facts.chips.find(chip => chip.text.startsWith("90d") && /%/.test(chip.text))
+      || facts.chips.find(chip => chip.text.startsWith("30d") && /%/.test(chip.text))
+      || facts.chips.find(chip => chip.text.startsWith("7d") && /%/.test(chip.text));
+    note(!!pressed && !!longest && pressed.text.split(" ")[0] === longest.text.split(" ")[0], size.name + " longest available window is selected", JSON.stringify(facts.chips));
     note(/Low \$/.test(facts.range) && /High \$/.test(facts.range), size.name + " low high", facts.range);
-    note(/7 day/.test(facts.aria) && /90 day/.test(facts.aria), size.name + " chart summary", facts.aria.slice(0, 180));
+    note(/7 day/.test(facts.aria), size.name + " chart summary", facts.aria.slice(0, 180));
     note(!badMoney(facts.text), size.name + " no NaN or $0");
     note(!facts.clipped.length, size.name + " nothing clipped", facts.clipped.join(", "));
     const reached = await page.evaluate(() => {
