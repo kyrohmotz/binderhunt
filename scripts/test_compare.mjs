@@ -18,7 +18,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/compare.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/compare-ui.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-46"/);
+assert.match(sw, /const VERSION = "bh-48"/);
 assert.match(sw, /"js\/compare\.js"/);
 assert.match(sw, /"js\/compare-ui\.js"/);
 assert.match(sw, /"css\/compare\.css"/);
@@ -311,7 +311,7 @@ try {
       return !!(context && top && context.getBoundingClientRect().width > 0 && top.getBoundingClientRect().height > 0);
     }, null, { timeout: 5000 });
   }
-  for (const n of [0, 1, 3]) {
+  for (const n of [0, 1, 2, 3]) {
     const bar = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     bar.setDefaultTimeout(25000);
     await bar.addInitScript(boot);
@@ -362,15 +362,43 @@ try {
           pillCompact: !!(pill && pill.classList.contains("compact")),
           pillText: pill ? pill.textContent.trim() : "",
           pillCount: pill && pill.querySelector(".compare-pill-count") ? pill.querySelector(".compare-pill-count").textContent.trim() : "",
-          pillIcon: !!(pill && pill.querySelector(".compare-pill-icon"))
+          pillIcon: !!(pill && pill.querySelector(".compare-pill-icon")),
+          pillScroll: pill ? pill.scrollWidth : 0,
+          pillClient: pill ? pill.clientWidth : 0,
+          pillCssW: pill ? getComputedStyle(pill).width : "",
+          pillCssH: pill ? getComputedStyle(pill).height : "",
+          contentClip: (() => {
+            if (!pill || pill.hidden) return false;
+            const box = pill.getBoundingClientRect();
+            const compact = pill.classList.contains("compact");
+            if (compact) {
+              const icon = pill.querySelector(".compare-pill-icon");
+              const count = pill.querySelector(".compare-pill-count");
+              if (!icon || !count) return true;
+              const iconBox = icon.getBoundingClientRect();
+              const countBox = count.getBoundingClientRect();
+              const countClip = count.scrollWidth > count.clientWidth + 1 || count.scrollHeight > count.clientHeight + 1;
+              const iconInside = iconBox.left >= box.left - 1 && iconBox.right <= box.right + 1 && iconBox.top >= box.top - 1 && iconBox.bottom <= box.bottom + 1;
+              const countVisible = countBox.width >= 16 && countBox.height >= 16
+                && countBox.left >= -1 && countBox.right <= window.innerWidth + 1
+                && countBox.top >= -1 && countBox.bottom <= window.innerHeight + 1;
+              return countClip || !iconInside || !countVisible || /Compare/.test(pill.textContent || "");
+            }
+            if (pill.scrollWidth > pill.clientWidth + 1) return true;
+            const range = document.createRange();
+            range.selectNodeContents(pill);
+            return [...range.getClientRects()].some(rect => rect.left < box.left - 1 || rect.right > box.right + 1 || rect.top < box.top - 1 || rect.bottom > box.bottom + 1);
+          })(),
+          compactSize: !!(pillBox && Math.round(pillBox.width) <= 48 && Math.round(pillBox.height) <= 48)
         };
       });
       const tag = width + "px " + n + " card" + (n === 1 ? "" : "s");
+      const compactNow = n > 0 && (layout.pillCompact || layout.compactSize);
       const pillChoice = n === 0
         ? layout.pillHidden
-        : layout.pillCompact
-          ? layout.pillIcon && layout.pillCount === String(n)
-          : layout.pillText === "Compare (" + n + ")";
+        : compactNow
+          ? layout.pillCompact && layout.compactSize && layout.pillIcon && layout.pillCount === String(n) && !layout.contentClip
+          : !layout.pillCompact && !layout.compactSize && layout.pillText === "Compare (" + n + ")" && layout.pillScroll <= layout.pillClient + 1 && !layout.contentClip;
       const ok = layout.contextText === "All cards"
         && layout.contextScroll <= layout.contextClient
         && layout.gear && Math.round(layout.gear.w) === 44 && Math.round(layout.gear.h) === 44
@@ -381,6 +409,29 @@ try {
         && pillChoice
         && (n === 0 || layout.pillLabel === (n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards"));
       note(ok, tag + " top bar stays intact", JSON.stringify(layout));
+      note(n === 0 || !layout.contentClip, tag + " compare pill content is fully visible", JSON.stringify({
+        compact: layout.pillCompact,
+        compactSize: layout.compactSize,
+        text: layout.pillText,
+        count: layout.pillCount,
+        icon: layout.pillIcon,
+        scroll: layout.pillScroll,
+        client: layout.pillClient
+      }));
+    }
+    if (n === 1 || n === 3) {
+      for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+        await bar.setViewportSize(size);
+        await bar.evaluate(() => window.dispatchEvent(new Event("resize")));
+        await settleBar(bar);
+        await bar.evaluate(() => {
+          const close = document.getElementById("closeProfile");
+          if (close && document.getElementById("profile") && !document.getElementById("profile").hidden) close.click();
+          if (typeof showTab === "function") showTab("hunt");
+        });
+        await sleep(200);
+        await bar.screenshot({ path: "/opt/cursor/artifacts/compare-topbar-" + size.width + "x" + size.height + "-" + n + ".png" });
+      }
     }
     if (n === 1) {
       for (const width of [320, 390, 431, 768, 1440]) {
@@ -487,6 +538,35 @@ try {
     note(!hits.length, size.name + " no Scrydex API", hits.join(" "));
     note(!view.hidden && view.cols === "3" && view.heads === 3, size.name + " three columns", JSON.stringify({ cols: view.cols, heads: view.heads }));
     note(view.labels.includes("Raw market") && view.labels.includes("PSA 10") && view.labels.includes("Illustrator"), size.name + " price-first rows", view.labels.join(", "));
+    const lead = await page.locator("#compareLead").innerText();
+    note(!/best-pick badges/i.test(lead) && /3 cards/.test(lead), size.name + " sheet intro is plain language", lead);
+    const labelFill = await page.evaluate(() => {
+      const labels = [...document.querySelectorAll(".compare-table .compare-label")];
+      if (!labels.length) return { ok: false, reason: "no labels" };
+      const first = labels[0].getBoundingClientRect();
+      const rows = labels.map(el => {
+        const box = el.getBoundingClientRect();
+        const row = el.parentElement.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent.trim(),
+          display: cs.display,
+          position: cs.position,
+          w: box.width,
+          h: box.height,
+          rowH: row.height,
+          fillH: Math.abs(box.height - row.height) <= 1.5,
+          fillW: Math.abs(box.width - first.width) <= 1.5,
+          tableCell: cs.display === "table-cell",
+          sticky: cs.position === "sticky"
+        };
+      });
+      return {
+        ok: rows.every(row => row.fillH && row.fillW && row.tableCell && row.sticky),
+        rows
+      };
+    });
+    note(labelFill.ok, size.name + " label cells fill the first column", JSON.stringify(labelFill.rows && labelFill.rows.slice(0, 4)));
     const priced = (view.text.match(/\$\d[\d,]*\.\d{2}/g) || []).length;
     note(priced >= 3, size.name + " shows a cached raw price for each card", view.text.slice(0, 280));
     note(!badMoney(view.text), size.name + " no NaN $0 undefined null", view.text.slice(0, 240));

@@ -17,7 +17,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const html = readFileSync(resolve(root, "index.html"), "utf8");
 const source = readFileSync(resolve(root, "js/price-watch.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-46"/);
+assert.match(sw, /const VERSION = "bh-48"/);
 assert.match(sw, /"js\/price-watch\.js"/);
 assert.match(sw, /"css\/price-watch\.css"/);
 assert.equal(html.includes("css/price-watch.css"), false, "price watch css stays off the first paint");

@@ -214,11 +214,23 @@
       replace.innerHTML = pending ? replaceHtml(state) : "";
       if (pending) bindReplace();
     }
-    const lead = document.getElementById("compareLead");
-    if (lead) {
-      const n = state.cards.length;
-      lead.textContent = n ? (n === 1 ? "1 card. Add another to see best-pick badges." : n + " cards. Best-pick badges show when at least 2 cards have that row.") : "Side-by-side prices from the cached files. Up to 3 cards.";
+    paintLead(state.cards.length);
+    if (state.cards.length) {
+      requestAnimationFrame(() => paintLead(state.cards.length));
     }
+  }
+
+  function paintLead(n) {
+    const lead = document.getElementById("compareLead");
+    if (!lead) return;
+    if (!n) {
+      lead.textContent = "Side-by-side prices from the cached files. Up to 3 cards.";
+      return;
+    }
+    const count = n === 1 ? "1 card" : n + " cards";
+    const scroll = document.querySelector(".compare-scroll");
+    const needsSwipe = !!(scroll && scroll.scrollWidth > scroll.clientWidth + 2);
+    lead.textContent = needsSwipe ? count + ". Swipe sideways to see more." : count + ".";
   }
 
   function paintPill() {
@@ -263,8 +275,14 @@
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) return false;
     if (context && context.scrollWidth > context.clientWidth + 1) return false;
     if (word && getComputedStyle(word).display !== "none" && word.scrollWidth > word.clientWidth + 1) return false;
+    if (pill.scrollWidth > pill.clientWidth + 1) return false;
     const pillBox = pill.getBoundingClientRect();
     if (pillBox.right > window.innerWidth + 1 || pillBox.left < -1) return false;
+    if (pillBox.width <= 48 && /Compare/.test(pill.textContent || "")) return false;
+    const range = document.createRange();
+    range.selectNodeContents(pill);
+    const textBoxes = [...range.getClientRects()];
+    if (textBoxes.some(box => box.left < pillBox.left - 1 || box.right > pillBox.right + 1 || box.top < pillBox.top - 1 || box.bottom > pillBox.bottom + 1)) return false;
     return true;
   }
 
@@ -274,10 +292,14 @@
     const repaint = () => {
       if (window.BinderCompareUI && typeof BinderCompareUI.paintPill === "function") BinderCompareUI.paintPill();
     };
-    window.addEventListener("resize", repaint);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(repaint).catch(() => {});
+    const onViewport = () => {
+      repaint();
+      if (sheet && !sheet.hidden && window.BinderCompare) paintLead(BinderCompare.count(storage()));
+    };
+    window.addEventListener("resize", onViewport);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(onViewport).catch(() => {});
     const top = document.querySelector(".stage .top");
-    if (top && window.ResizeObserver) new ResizeObserver(repaint).observe(top);
+    if (top && window.ResizeObserver) new ResizeObserver(onViewport).observe(top);
   }
   watchPillFit();
 
