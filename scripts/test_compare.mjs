@@ -295,10 +295,60 @@ try {
     };
   });
   note(overlap.tap, "390x844 compare pill is a 44px target", JSON.stringify(overlap.pill));
+  await overlapPage.close();
+
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+    for (let n = 1; n <= 3; n++) {
+      const bar = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
+      bar.setDefaultTimeout(25000);
+      await bar.addInitScript(boot);
+      await bar.addInitScript(count => {
+        const cards = [
+          { id: "base1-4", name: "Charizard", set: "Base", setId: "base1", number: "4" },
+          { id: "base1-2", name: "Blastoise", set: "Base", setId: "base1", number: "2" },
+          { id: "base1-15", name: "Venusaur", set: "Base", setId: "base1", number: "15" }
+        ];
+        localStorage.setItem("bh.compare.v1", JSON.stringify({ v: 1, cards: cards.slice(0, count) }));
+      }, n);
+      await bar.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+      await bar.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+      await sleep(200);
+      const layout = await bar.evaluate(() => {
+        const context = document.getElementById("context");
+        const gear = document.querySelector(".stage #gear");
+        const word = document.querySelector(".stage .word");
+        const top = document.querySelector(".stage .top");
+        const pill = document.getElementById("comparePill");
+        const gearBox = gear && gear.getBoundingClientRect();
+        const topBox = top && top.getBoundingClientRect();
+        return {
+          contextText: context ? context.textContent.trim() : "",
+          contextScroll: context ? context.scrollWidth : 0,
+          contextClient: context ? context.clientWidth : 0,
+          contextWidth: context ? context.getBoundingClientRect().width : 0,
+          gear: gearBox ? { w: gearBox.width, h: gearBox.height } : null,
+          wordClip: !!(word && word.scrollWidth > word.clientWidth + 1),
+          wordText: word ? word.textContent.trim() : "",
+          wrap: !!(topBox && pill && gearBox && (pill.getBoundingClientRect().top > topBox.top + 8 || gearBox.top > topBox.top + 8)),
+          pillLabel: pill ? pill.getAttribute("aria-label") : "",
+          pillCompact: !!(pill && pill.classList.contains("compact")),
+          pillBox: pill ? { w: pill.getBoundingClientRect().width, h: pill.getBoundingClientRect().height } : null
+        };
+      });
+      const tag = size.width + "x" + size.height + " " + n + " card" + (n === 1 ? "" : "s");
+      note(layout.contextText === "All cards" && layout.contextScroll <= layout.contextClient, tag + " All cards is not truncated", JSON.stringify(layout));
+      note(layout.gear && Math.round(layout.gear.w) === 44 && Math.round(layout.gear.h) === 44, tag + " Settings stays 44x44", JSON.stringify(layout.gear));
+      note(!layout.wordClip && layout.wordText === "BinderHunt", tag + " wordmark does not clip", layout.wordText);
+      note(!layout.wrap, tag + " top bar does not wrap");
+      note(layout.pillCompact && layout.pillBox && layout.pillBox.w >= 44 && layout.pillBox.h >= 44, tag + " compact pill is 44x44", JSON.stringify(layout.pillBox));
+      note(layout.pillLabel === (n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards"), tag + " pill accessible name", layout.pillLabel);
+      await bar.close();
+    }
+  }
+
   note(overlap.actions.every(item => !item.overlap), "390x844 compare pill does not overlap Hunt actions", JSON.stringify(overlap.actions));
   note(overlap.saveHit === "save", "390x844 Save center is not the compare pill", String(overlap.saveHit));
   note(!overlap.navOverlap && !overlap.cardOverlap && !overlap.digestOverlap, "390x844 compare pill stays off nav, card, and digest", JSON.stringify(overlap));
-  await overlapPage.close();
 
   for (const size of sizes) {
     const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });

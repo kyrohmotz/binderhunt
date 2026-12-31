@@ -15,8 +15,51 @@
   flex:none;
 }
 .compare-pill[hidden]{display:none !important}
+.compare-pill.compact{
+  position:relative;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  border-radius:14px;
+}
+.compare-pill-icon{display:grid;place-items:center;color:var(--ink)}
+.compare-pill-count{
+  position:absolute;
+  top:-6px;
+  right:-6px;
+  min-width:18px;
+  height:18px;
+  padding:0 4px;
+  border:2px solid var(--ink);
+  border-radius:999px;
+  background:var(--sky);
+  font-family:var(--display);
+  font-size:11px;
+  font-weight:800;
+  line-height:14px;
+  text-align:center;
+}
 .stage .top:has(#comparePill:not([hidden])){
   grid-template-columns:auto minmax(0,1fr) auto 44px;
+}
+@media (max-width:430px){
+  .stage .top:has(#comparePill:not([hidden])){
+    grid-template-columns:auto minmax(0,1fr) 44px 44px;
+  }
+}
+@media (max-width:380px){
+  .stage .top:has(#comparePill:not([hidden])){
+    gap:6px;
+    padding-left:8px;
+    padding-right:8px;
+  }
+  .stage .top:has(#comparePill:not([hidden])) .word{
+    font-size:20px;
+  }
 }
 .compare-sheet{position:fixed;inset:0;z-index:55}
 .compare-sheet[hidden]{display:none !important}

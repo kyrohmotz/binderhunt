@@ -239,8 +239,21 @@
     }
     const n = L ? L.count(storage()) : 0;
     pill.hidden = n < 1;
-    pill.textContent = "Compare (" + n + ")";
-    pill.setAttribute("aria-label", n === 1 ? "Compare 1 card" : "Compare " + n + " cards");
+    const compact = window.matchMedia && window.matchMedia("(max-width: 430px)").matches;
+    pill.classList.toggle("compact", !!compact);
+    if (compact) {
+      pill.innerHTML = `<span class="compare-pill-icon" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" focusable="false"><rect x="2" y="3" width="7" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="3" width="7" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="compare-pill-count" aria-hidden="true">${n}</span>`;
+    } else {
+      pill.textContent = "Compare (" + n + ")";
+    }
+    pill.setAttribute("aria-label", n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards");
+  }
+
+  if (!window.__bhComparePillResize) {
+    window.__bhComparePillResize = true;
+    window.addEventListener("resize", () => {
+      if (window.BinderCompareUI && typeof BinderCompareUI.paintPill === "function") BinderCompareUI.paintPill();
+    });
   }
 
   function focusables() {
