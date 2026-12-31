@@ -45,7 +45,7 @@
   function cell(text, best, badgeLabel) {
     const L = lib();
     const shown = L.safeCell(text);
-    return `<div class="compare-cell${best ? " best" : ""}">${esc(shown)}${badge(best, badgeLabel)}</div>`;
+    return `<td class="compare-cell${best ? " best" : ""}">${esc(shown)}${badge(best, badgeLabel)}</td>`;
   }
 
   function ensureSheet() {
@@ -101,17 +101,19 @@
     const heads = rows.map(row => {
       const card = row.card;
       const label = [card.name, card.set, card.number ? "#" + card.number : ""].filter(Boolean).join(", ");
-      return `<div class="compare-head">
+      return `<th class="compare-head" scope="col">
         <button type="button" class="compare-open" data-compare-open="${esc(card.id)}" aria-label="${esc("Open " + label)}">
           <span class="compare-art">${artMarkup(card)}</span>
           <b class="compare-name">${esc(card.name)}</b>
         </button>
         <button type="button" class="chip" data-compare-remove="${esc(card.id)}" aria-label="${esc("Remove " + card.name + " from compare")}">Remove</button>
-      </div>`;
+      </th>`;
     }).join("");
-    const line = (label, render) => `<div class="compare-label">${esc(label)}</div>` + rows.map(render).join("");
-    return `<div class="compare-scroll"><div class="compare-table" data-cols="${cols}" role="table" aria-label="Card comparison">
-      <div class="compare-label">Card</div>${heads}
+    const line = (label, render) => `<tr><th class="compare-label" scope="row">${esc(label)}</th>` + rows.map(render).join("") + `</tr>`;
+    return `<div class="compare-scroll"><table class="compare-table" data-cols="${cols}">
+      <caption class="sr-only">Card comparison</caption>
+      <thead><tr><th class="compare-label" scope="col">Card</th>${heads}</tr></thead>
+      <tbody>
       ${line("Raw market", row => cell(L.shownMoney(row.price), picks.cheapest === row.id, "Cheapest"))}
       ${line("Updated", row => cell(L.updatedLine(row.facts.updated), false, ""))}
       ${line("7 day", row => cell(L.moveLine(row.facts.moves && row.facts.moves["7d"]), picks.drop === row.id && row.drop && row.drop.window === "7d", "Biggest drop"))}
@@ -125,7 +127,8 @@
       ${line("Set", row => cell(row.facts.set || row.card.set || L.DASH, false, ""))}
       ${line("Rarity", row => cell(row.facts.rarity || row.card.rarity || L.DASH, false, ""))}
       ${line("Illustrator", row => cell(row.facts.artist || row.card.artist || L.NO_DATA, false, ""))}
-    </div></div>`;
+      </tbody>
+    </table></div>`;
   }
 
   function replaceHtml(state) {
@@ -228,7 +231,11 @@
       pill.type = "button";
       pill.hidden = true;
       pill.onclick = () => open(pill);
-      document.body.appendChild(pill);
+      const top = document.querySelector(".stage .top");
+      const gear = top && top.querySelector("[data-gear]");
+      if (top && gear) top.insertBefore(pill, gear);
+      else if (top) top.appendChild(pill);
+      else document.body.appendChild(pill);
     }
     const n = L ? L.count(storage()) : 0;
     pill.hidden = n < 1;

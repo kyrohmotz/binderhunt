@@ -74,8 +74,13 @@ assert.equal(Compare.shownMoney(NaN), "—");
 assert.equal(Compare.shownMoney(0), "—");
 assert.equal(Compare.safeCell("NaN"), "—");
 assert.equal(Compare.safeCell("undefined"), "—");
-assert.equal(Compare.safeCell("null"), "—");
-assert.equal(Compare.safeCell("$0.00"), "—");
+assert.equal(Compare.safeCell(null), "—");
+assert.equal(Compare.safeCell(undefined), "—");
+assert.equal(Compare.safeCell(""), "—");
+assert.equal(Compare.safeCell(NaN), "—");
+assert.equal(Compare.safeCell("YASHIRO Nanaco"), "YASHIRO Nanaco");
+assert.equal(Compare.safeCell("Banana"), "Banana");
+assert.equal(Compare.safeCell("null"), "null");
 assert.equal(Compare.updatedLine(""), "No data yet");
 assert.equal(Compare.moveLine(null), "—");
 assert.equal(Compare.gapLine(null, 10), "—");
@@ -246,6 +251,55 @@ try {
   note(errors.length === 0, "no console errors on hunt", errors.join(" | "));
   await hunt.close();
 
+  const overlapPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  overlapPage.setDefaultTimeout(25000);
+  await overlapPage.addInitScript(boot);
+  await overlapPage.goto("http://127.0.0.1:" + PORT + "/index.html?card=base1-4", { waitUntil: "domcontentloaded" });
+  await overlapPage.waitForSelector("#profileCompare", { timeout: 25000 });
+  await overlapPage.click("#profileCompare");
+  await overlapPage.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+  await overlapPage.evaluate(() => {
+    const close = document.getElementById("closeProfile");
+    if (close) close.click();
+    if (typeof showTab === "function") showTab("hunt");
+  });
+  await overlapPage.waitForSelector("#save", { timeout: 15000 });
+  await sleep(300);
+  const overlap = await overlapPage.evaluate(() => {
+    const pill = document.getElementById("comparePill");
+    const ids = ["skip", "undo", "save"];
+    const box = el => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
+    };
+    const hit = (a, b) => !(a.r <= b.l || a.l >= b.r || a.b <= b.t || a.t >= b.b);
+    const pillBox = pill ? box(pill) : null;
+    const actions = ids.map(id => {
+      const el = document.getElementById(id);
+      return { id, box: el ? box(el) : null, overlap: !!(pillBox && el && hit(pillBox, box(el))) };
+    });
+    const save = document.getElementById("save");
+    const saveBox = save && save.getBoundingClientRect();
+    const top = saveBox ? document.elementFromPoint(saveBox.left + saveBox.width / 2, saveBox.top + saveBox.height / 2) : null;
+    const nav = document.querySelector(".tabs");
+    const card = document.querySelector("#deck .card");
+    const digest = document.getElementById("welcomeBack");
+    return {
+      pill: pillBox,
+      tap: !!(pillBox && pillBox.w >= 44 && pillBox.h >= 44),
+      actions,
+      saveHit: top && (top.id || top.closest("#save") ? "save" : top.id || top.className),
+      navOverlap: !!(pillBox && nav && hit(pillBox, box(nav))),
+      cardOverlap: !!(pillBox && card && hit(pillBox, box(card))),
+      digestOverlap: !!(pillBox && digest && !digest.hidden && hit(pillBox, box(digest)))
+    };
+  });
+  note(overlap.tap, "390x844 compare pill is a 44px target", JSON.stringify(overlap.pill));
+  note(overlap.actions.every(item => !item.overlap), "390x844 compare pill does not overlap Hunt actions", JSON.stringify(overlap.actions));
+  note(overlap.saveHit === "save", "390x844 Save center is not the compare pill", String(overlap.saveHit));
+  note(!overlap.navOverlap && !overlap.cardOverlap && !overlap.digestOverlap, "390x844 compare pill stays off nav, card, and digest", JSON.stringify(overlap));
+  await overlapPage.close();
+
   for (const size of sizes) {
     const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(25000);
@@ -264,6 +318,11 @@ try {
     await openCard(page, "base1-15");
     await page.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
     await page.click("#profileCompare");
+    await page.evaluate(() => {
+      const close = document.getElementById("closeProfile");
+      if (close) close.click();
+    });
+    await page.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
     await page.click("#comparePill");
     await page.waitForSelector("#compareSheet:not([hidden])", { timeout: 15000 });
     await page.waitForFunction(() => {
@@ -323,7 +382,8 @@ try {
         const heads = [...document.querySelectorAll("[data-compare-open]")];
         const last = heads[heads.length - 1];
         const box = last && last.getBoundingClientRect();
-        return { ok: !!(box && box.left >= 0 && box.right <= window.innerWidth + 2), left: box && box.left, right: box && box.right };
+        const scrollBox = scroll.getBoundingClientRect();
+        return { ok: !!(box && box.left >= scrollBox.left - 2 && box.right <= scrollBox.right + 2 && box.width > 40), left: box && box.left, right: box && box.right, scrollRight: scrollBox.right };
       });
       note(scrolled.ok, size.name + " third column is reachable by scrolling", JSON.stringify(scrolled));
       await page.evaluate(() => {

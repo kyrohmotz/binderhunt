@@ -202,6 +202,32 @@ for (const viewport of [
     });
     note(motion.duration === "0s", "reduced motion removes the pack flip transition", JSON.stringify(motion));
   }
+  const compareCards = [
+    { id: "base1-4", name: "Charizard", set: "Base", setId: "base1", number: "4" },
+    { id: "base1-2", name: "Blastoise", set: "Base", setId: "base1", number: "2" },
+    { id: "base1-15", name: "Venusaur", set: "Base", setId: "base1", number: "15" }
+  ];
+  await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => typeof openCompare === "function", null, { timeout: 20000 });
+  for (let n = 1; n <= 3; n++) {
+    await page.evaluate(cards => {
+      localStorage.setItem("bh.compare.v1", JSON.stringify({ v: 1, cards }));
+    }, compareCards.slice(0, n));
+    await page.evaluate(async () => {
+      if (typeof openCompare !== "function") throw new Error("openCompare missing");
+      await Promise.race([
+        openCompare(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("openCompare timed out")), 25000))
+      ]);
+    });
+    await page.waitForSelector("#compareSheet:not([hidden]) table.compare-table", { timeout: 20000 });
+    await sleep(250);
+    const compareViolations = await axe(page);
+    note(!compareViolations.length, viewport.label + " compare " + n + " has no serious or critical axe violations", compareViolations.join(" || "));
+    await page.evaluate(() => {
+      if (window.BinderCompareUI && BinderCompareUI.close) BinderCompareUI.close();
+    });
+  }
   note(!scrydexHits.length, viewport.label + " makes no Scrydex API calls", scrydexHits.join(" "));
   await page.close();
 }

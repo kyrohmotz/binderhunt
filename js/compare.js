@@ -275,17 +275,25 @@
     return "Not saved";
   }
 
+  function missingValue(value) {
+    if (value == null) return true;
+    if (typeof value === "number") return !Number.isFinite(value);
+    if (typeof value !== "string") return true;
+    const s = value.trim();
+    if (!s) return true;
+    return /^(nan|undefined)$/i.test(s);
+  }
+
   function updatedLine(label) {
+    if (missingValue(label)) return NO_DATA;
     const text = cleanText(label, 40);
     if (!text) return NO_DATA;
-    if (/NaN|undefined|null|\$0(?:\.00)?\b/i.test(text)) return NO_DATA;
     return text;
   }
 
   function safeCell(text) {
-    const s = typeof text === "string" ? text.trim() : "";
-    if (!s || /NaN|undefined|\bnull\b|\$0(?:\.00)?\b/i.test(s)) return DASH;
-    return s;
+    if (missingValue(text)) return DASH;
+    return String(text).trim();
   }
 
   return {
