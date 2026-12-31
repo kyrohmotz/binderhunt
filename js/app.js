@@ -4245,21 +4245,26 @@ function mountCompare(){
   });
   return window.BinderCompareUI;
 }
+function compareDataReady(){
+  return Promise.all([
+    ensurePriceHistory(),
+    ensureTargets().catch(() => null),
+    typeof loadScrydex === "function" ? loadScrydex() : Promise.resolve()
+  ]);
+}
 function ensureCompare(){
-  if (window.BinderCompareUI && window.BinderCompare) return Promise.resolve(mountCompare());
+  if (window.BinderCompareUI && window.BinderCompare) {
+    return compareDataReady().then(() => mountCompare());
+  }
   if (!compareAssets) {
     compareAssets = loadStyle("css/compare.css")
       .then(() => loadScript("js/compare.js"))
       .then(() => loadScript("js/compare-ui.js"))
-      .then(() => Promise.all([
-        ensurePriceHistory(),
-        ensureTargets().catch(() => null),
-        typeof loadScrydex === "function" ? loadScrydex() : Promise.resolve()
-      ]))
+      .then(() => compareDataReady())
       .then(() => mountCompare());
     compareAssets.catch(() => { compareAssets = null; });
   }
-  return compareAssets;
+  return compareAssets.then(() => compareDataReady().then(() => mountCompare()));
 }
 function openCompare(from){
   return ensureCompare().then(ui => {

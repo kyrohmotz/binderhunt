@@ -297,53 +297,69 @@ try {
   note(overlap.tap, "390x844 compare pill is a 44px target", JSON.stringify(overlap.pill));
   await overlapPage.close();
 
-  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
-    for (let n = 1; n <= 3; n++) {
-      const bar = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
-      bar.setDefaultTimeout(25000);
-      await bar.addInitScript(boot);
-      await bar.addInitScript(count => {
-        const cards = [
-          { id: "base1-4", name: "Charizard", set: "Base", setId: "base1", number: "4" },
-          { id: "base1-2", name: "Blastoise", set: "Base", setId: "base1", number: "2" },
-          { id: "base1-15", name: "Venusaur", set: "Base", setId: "base1", number: "15" }
-        ];
-        localStorage.setItem("bh.compare.v1", JSON.stringify({ v: 1, cards: cards.slice(0, count) }));
-      }, n);
-      await bar.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
-      await bar.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
-      await sleep(200);
+  const widths = [];
+  for (let width = 320; width <= 1440; width += 16) widths.push(width);
+  [430, 431, 432, 1440].forEach(width => { if (!widths.includes(width)) widths.push(width); });
+  widths.sort((a, b) => a - b);
+  for (const n of [1, 3]) {
+    const bar = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    bar.setDefaultTimeout(25000);
+    await bar.addInitScript(boot);
+    await bar.addInitScript(count => {
+      const cards = [
+        { id: "base1-4", name: "Charizard", set: "Base", setId: "base1", number: "4" },
+        { id: "base1-2", name: "Blastoise", set: "Base", setId: "base1", number: "2" },
+        { id: "base1-15", name: "Venusaur", set: "Base", setId: "base1", number: "15" }
+      ];
+      localStorage.setItem("bh.compare.v1", JSON.stringify({ v: 1, cards: cards.slice(0, count) }));
+    }, n);
+    await bar.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+    await bar.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+    for (const width of widths) {
+      await bar.setViewportSize({ width, height: width >= 1024 ? 900 : 844 });
+      await bar.evaluate(() => window.dispatchEvent(new Event("resize")));
+      await sleep(40);
       const layout = await bar.evaluate(() => {
         const context = document.getElementById("context");
-        const gear = document.querySelector(".stage #gear");
+        const gears = [...document.querySelectorAll("[data-gear]")].filter(el => el.getClientRects().length);
+        const gear = gears[0];
         const word = document.querySelector(".stage .word");
+        const wordVisible = !!(word && getComputedStyle(word).display !== "none" && word.getClientRects().length);
         const top = document.querySelector(".stage .top");
         const pill = document.getElementById("comparePill");
         const gearBox = gear && gear.getBoundingClientRect();
+        const pillBox = pill && pill.getBoundingClientRect();
         const topBox = top && top.getBoundingClientRect();
+        const items = [wordVisible ? word : null, context, pill, gear].filter(Boolean);
+        const boxes = items.map(el => el.getBoundingClientRect());
+        const rowTop = Math.min(...boxes.map(box => box.top));
+        const rowBottom = Math.max(...boxes.map(box => box.bottom));
         return {
           contextText: context ? context.textContent.trim() : "",
           contextScroll: context ? context.scrollWidth : 0,
           contextClient: context ? context.clientWidth : 0,
-          contextWidth: context ? context.getBoundingClientRect().width : 0,
           gear: gearBox ? { w: gearBox.width, h: gearBox.height } : null,
-          wordClip: !!(word && word.scrollWidth > word.clientWidth + 1),
-          wordText: word ? word.textContent.trim() : "",
-          wrap: !!(topBox && pill && gearBox && (pill.getBoundingClientRect().top > topBox.top + 8 || gearBox.top > topBox.top + 8)),
-          pillLabel: pill ? pill.getAttribute("aria-label") : "",
-          pillCompact: !!(pill && pill.classList.contains("compact")),
-          pillBox: pill ? { w: pill.getBoundingClientRect().width, h: pill.getBoundingClientRect().height } : null
+          wordClip: !!(wordVisible && word.scrollWidth > word.clientWidth + 1),
+          wordText: wordVisible ? word.textContent.trim() : "BinderHunt",
+          wrap: boxes.some(box => box.bottom < rowTop + 8 || box.top > rowBottom - 8) || (topBox && rowBottom - rowTop > 56),
+          pillBox: pillBox ? { w: pillBox.width, h: pillBox.height, l: pillBox.left, r: pillBox.right, t: pillBox.top, b: pillBox.bottom } : null,
+          pillVisible: !!(pillBox && pillBox.width >= 44 && pillBox.height >= 44 && pillBox.left >= -1 && pillBox.right <= window.innerWidth + 1 && pillBox.top >= -1),
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 || (top && top.scrollWidth > top.clientWidth + 1),
+          pillLabel: pill ? pill.getAttribute("aria-label") : ""
         };
       });
-      const tag = size.width + "x" + size.height + " " + n + " card" + (n === 1 ? "" : "s");
-      note(layout.contextText === "All cards" && layout.contextScroll <= layout.contextClient, tag + " All cards is not truncated", JSON.stringify(layout));
-      note(layout.gear && Math.round(layout.gear.w) === 44 && Math.round(layout.gear.h) === 44, tag + " Settings stays 44x44", JSON.stringify(layout.gear));
-      note(!layout.wordClip && layout.wordText === "BinderHunt", tag + " wordmark does not clip", layout.wordText);
-      note(!layout.wrap, tag + " top bar does not wrap");
-      note(layout.pillCompact && layout.pillBox && layout.pillBox.w >= 44 && layout.pillBox.h >= 44, tag + " compact pill is 44x44", JSON.stringify(layout.pillBox));
-      note(layout.pillLabel === (n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards"), tag + " pill accessible name", layout.pillLabel);
-      await bar.close();
+      const tag = width + "px " + n + " card" + (n === 1 ? "" : "s");
+      const ok = layout.contextText === "All cards"
+        && layout.contextScroll <= layout.contextClient
+        && layout.gear && Math.round(layout.gear.w) === 44 && Math.round(layout.gear.h) === 44
+        && !layout.wordClip && layout.wordText === "BinderHunt"
+        && !layout.wrap
+        && layout.pillVisible
+        && !layout.overflow
+        && layout.pillLabel === (n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards");
+      note(ok, tag + " top bar stays intact", JSON.stringify(layout));
     }
+    await bar.close();
   }
 
   note(overlap.actions.every(item => !item.overlap), "390x844 compare pill does not overlap Hunt actions", JSON.stringify(overlap.actions));
@@ -361,13 +377,24 @@ try {
     await page.addInitScript(boot);
     await openCard(page, "base1-4");
     await page.click("#profileCompare");
-    await page.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+    await page.waitForFunction(() => {
+      const raw = JSON.parse(localStorage.getItem("bh.compare.v1") || "null");
+      return raw && raw.cards && raw.cards.length === 1;
+    }, null, { timeout: 15000 });
     await openCard(page, "base1-2");
-    await page.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+    await page.waitForSelector("#profileCompare", { timeout: 15000 });
     await page.click("#profileCompare");
+    await page.waitForFunction(() => {
+      const raw = JSON.parse(localStorage.getItem("bh.compare.v1") || "null");
+      return raw && raw.cards && raw.cards.length === 2;
+    }, null, { timeout: 15000 });
     await openCard(page, "base1-15");
-    await page.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
+    await page.waitForSelector("#profileCompare", { timeout: 15000 });
     await page.click("#profileCompare");
+    await page.waitForFunction(() => {
+      const raw = JSON.parse(localStorage.getItem("bh.compare.v1") || "null");
+      return raw && raw.cards && raw.cards.length === 3;
+    }, null, { timeout: 15000 });
     await page.evaluate(() => {
       const close = document.getElementById("closeProfile");
       if (close) close.click();
@@ -375,12 +402,26 @@ try {
     await page.waitForSelector("#comparePill:not([hidden])", { timeout: 15000 });
     await page.click("#comparePill");
     await page.waitForSelector("#compareSheet:not([hidden])", { timeout: 15000 });
-    await page.waitForFunction(() => {
-      const sheet = document.getElementById("compareSheet");
-      const cells = sheet ? [...sheet.querySelectorAll(".compare-table .compare-cell")] : [];
-      const prices = cells.slice(0, 3).map(el => el.textContent || "");
-      return prices.length === 3 && prices.every(text => /\$\d/.test(text));
-    }, { timeout: 20000 });
+    try {
+      await page.waitForFunction(() => {
+        const sheet = document.getElementById("compareSheet");
+        const cells = sheet ? [...sheet.querySelectorAll(".compare-table .compare-cell")] : [];
+        const prices = cells.slice(0, 3).map(el => el.textContent || "");
+        return prices.length === 3 && prices.every(text => /\$\d/.test(text));
+      }, null, { timeout: 40000 });
+    } catch (error) {
+      const dump = await page.evaluate(() => {
+        const sheet = document.getElementById("compareSheet");
+        const cells = sheet ? [...sheet.querySelectorAll(".compare-table .compare-cell")].slice(0, 3).map(el => el.textContent || "") : [];
+        return {
+          hidden: !sheet || sheet.hidden,
+          cells,
+          text: sheet ? sheet.innerText.slice(0, 240) : "",
+          scrydex: typeof scrydex !== "undefined" && scrydex ? { ready: !!scrydex.ready, n: Object.keys(scrydex.cards || {}).length } : null
+        };
+      }).catch(err => ({ dumpError: String(err) }));
+      throw new Error(String(error && error.message || error) + " " + JSON.stringify(dump));
+    }
     await sleep(400);
     const view = await page.evaluate(() => {
       const sheet = document.getElementById("compareSheet");

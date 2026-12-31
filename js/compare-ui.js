@@ -239,22 +239,47 @@
     }
     const n = L ? L.count(storage()) : 0;
     pill.hidden = n < 1;
-    const compact = window.matchMedia && window.matchMedia("(max-width: 430px)").matches;
+    pill.setAttribute("aria-label", n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards");
+    if (n < 1) return;
+    paintPillFace(pill, n, false);
+    if (!fullPillFits(pill)) paintPillFace(pill, n, true);
+  }
+
+  function paintPillFace(pill, n, compact) {
     pill.classList.toggle("compact", !!compact);
     if (compact) {
       pill.innerHTML = `<span class="compare-pill-icon" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" focusable="false"><rect x="2" y="3" width="7" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="3" width="7" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="compare-pill-count" aria-hidden="true">${n}</span>`;
     } else {
       pill.textContent = "Compare (" + n + ")";
     }
-    pill.setAttribute("aria-label", n === 1 ? "Compare, 1 card" : "Compare, " + n + " cards");
   }
 
-  if (!window.__bhComparePillResize) {
-    window.__bhComparePillResize = true;
-    window.addEventListener("resize", () => {
-      if (window.BinderCompareUI && typeof BinderCompareUI.paintPill === "function") BinderCompareUI.paintPill();
-    });
+  function fullPillFits(pill) {
+    const top = pill.closest(".stage .top");
+    if (!top) return window.innerWidth > 640;
+    const context = document.getElementById("context");
+    const word = top.querySelector(".word");
+    if (top.scrollWidth > top.clientWidth + 1) return false;
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) return false;
+    if (context && context.scrollWidth > context.clientWidth + 1) return false;
+    if (word && getComputedStyle(word).display !== "none" && word.scrollWidth > word.clientWidth + 1) return false;
+    const pillBox = pill.getBoundingClientRect();
+    if (pillBox.right > window.innerWidth + 1 || pillBox.left < -1) return false;
+    return true;
   }
+
+  function watchPillFit() {
+    if (window.__bhComparePillResize) return;
+    window.__bhComparePillResize = true;
+    const repaint = () => {
+      if (window.BinderCompareUI && typeof BinderCompareUI.paintPill === "function") BinderCompareUI.paintPill();
+    };
+    window.addEventListener("resize", repaint);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(repaint).catch(() => {});
+    const top = document.querySelector(".stage .top");
+    if (top && window.ResizeObserver) new ResizeObserver(repaint).observe(top);
+  }
+  watchPillFit();
 
   function focusables() {
     if (!sheet) return [];
