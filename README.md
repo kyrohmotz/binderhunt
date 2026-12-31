@@ -12,7 +12,7 @@ From Binders, Share opens a pastel card for one binder or the wishlist. Save ima
 
 ## Most Wanted
 
-On the Wishlist, Most Wanted is a priority list of cards you want first. Star a saved card, move it up or down, and the order stays in this browser under `bh.mostwanted.v1`. Removing a card from the wishlist also drops it from Most Wanted. Share my Most Wanted copies a read-only link (`/binderhunt/?share=wanted&pocket=…`) with up to nine cards, names, sets, images, and cached raw prices, or saves a PNG. BinderHunt does not post.
+On the Wishlist, Most Wanted is a priority list of cards you want first. Star a saved card, move it up or down, and the order stays in this browser under `bh.mostwanted.v1`. Priority keeps that order. Price sorts the same cards from the cached raw headline, highest first, and leaves cards with no price yet at the end. Removing a card from the wishlist also drops it from Most Wanted. Share my Most Wanted copies a read-only link (`/binderhunt/?share=wanted&pocket=…`) with up to nine cards, names, sets, images, and cached raw prices, or saves a PNG. The total is for the cards shown. BinderHunt does not post.
 
 ## Daily Drop
 

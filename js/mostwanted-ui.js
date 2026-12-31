@@ -153,7 +153,7 @@
     title.textContent = "Most Wanted";
     const line = document.createElement("p");
     line.className = "wanted-count";
-    line.textContent = L.countLine(payload) + " · " + (payload.totalText || L.NO_PRICE);
+    line.textContent = L.shareLabel(payload);
     band.append(kicker, title, line);
     root.append(band);
     if (!payload.cards.length) {
@@ -414,7 +414,7 @@
     ctx.font = "800 56px Sniglet, Nunito, sans-serif";
     ctx.fillText("Most Wanted", 104, 128);
     ctx.font = "800 28px Nunito, sans-serif";
-    ctx.fillText(L.countLine(payload) + " · " + (payload.totalText || L.NO_PRICE), 104, 200);
+    ctx.fillText(L.shareLabel(payload), 104, 200);
 
     const cards = payload.cards || [];
     const gridTop = 310;

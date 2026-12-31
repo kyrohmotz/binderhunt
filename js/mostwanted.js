@@ -39,7 +39,7 @@
   function moneyText(amount) {
     const n = cents(amount);
     if (n == null) return "";
-    const text = "$" + n.toFixed(2);
+    const text = "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (text === "$0.00" || /NaN|Infinity|undefined|null/i.test(text)) return "";
     return text;
   }
@@ -276,7 +276,8 @@
         art: unpackArt(packArt(preferArt(card)))
       };
     });
-    const sum = summary(all, priceOf);
+    /* The gift-list total covers only the cards on the poster and in the link. */
+    const sum = summary(shown, card => card.price);
     return {
       kind: "wanted",
       name: "Most Wanted",
@@ -395,9 +396,19 @@
     const n = payload && Number.isFinite(payload.count) ? payload.count : 0;
     const shown = payload && payload.cards ? payload.cards.length : 0;
     if (!n) return "No cards yet";
-    let line = n === 1 ? "1 card" : n + " cards";
-    if (shown > 0 && shown < n) line += " · showing " + shown;
-    return line;
+    if (shown > 0 && shown < n) return n + " starred · top " + shown + " shown";
+    return n === 1 ? "1 card" : n + " cards";
+  }
+
+  function shareLabel(payload) {
+    const line = countLine(payload);
+    if (!payload || !payload.count) return line;
+    const total = payload.totalText || NO_PRICE;
+    const shown = payload.cards ? payload.cards.length : 0;
+    if (shown > 0 && shown < payload.count && total !== NO_PRICE) {
+      return line + " · " + total + " for these " + shown;
+    }
+    return line + " · " + total;
   }
 
   function fileSlug(name) {
@@ -439,6 +450,7 @@
     readQuery,
     isWantedShare,
     countLine,
+    shareLabel,
     fileSlug
   };
 });

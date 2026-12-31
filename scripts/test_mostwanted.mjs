@@ -78,6 +78,7 @@ assert.equal(Wanted.moneyText(-4), "");
 assert.equal(Wanted.priceLabel(null), "No price yet");
 assert.equal(Wanted.priceLabel(0), "No price yet");
 assert.equal(Wanted.priceLabel(12.5), "$12.50");
+assert.equal(Wanted.moneyText(1573.39), "$1,573.39");
 assert.doesNotMatch(JSON.stringify([
   Wanted.priceLabel(NaN),
   Wanted.priceLabel(undefined),
@@ -144,7 +145,25 @@ const capped = Wanted.buildShare(many, () => 3.5);
 assert.equal(capped.cards.length, 9);
 assert.equal(capped.count, 11);
 assert.equal(Wanted.readQuery(Wanted.shareUrl(capped)).cards.length, 9);
-assert.equal(Wanted.countLine(Wanted.readQuery(Wanted.shareUrl(capped))), "11 cards · showing 9");
+assert.equal(Wanted.countLine(Wanted.readQuery(Wanted.shareUrl(capped))), "11 starred · top 9 shown");
+assert.equal(capped.total, Wanted.readQuery(Wanted.shareUrl(capped)).total);
+assert.equal(Wanted.shareLabel(capped), Wanted.shareLabel(Wanted.readQuery(Wanted.shareUrl(capped))));
+assert.equal(Wanted.shareLabel(capped), "11 starred · top 9 shown · $31.50 for these 9");
+
+const dozen = [];
+for (let i = 1; i <= 12; i++) dozen.push(card("sv08-" + i, { name: "Gift " + i, number: String(i), price: 100 + i }));
+const dozenShare = Wanted.buildShare(dozen, item => item.price);
+const dozenBack = Wanted.readQuery(Wanted.shareUrl(dozenShare));
+assert.equal(dozenShare.cards.length, 9);
+assert.equal(dozenShare.count, 12);
+assert.equal(dozenShare.total, dozenBack.total);
+assert.equal(dozenShare.totalText, dozenBack.totalText);
+assert.equal(Wanted.shareLabel(dozenShare), Wanted.shareLabel(dozenBack));
+assert.match(Wanted.shareLabel(dozenShare), /^12 starred · top 9 shown · \$[0-9,]+\.\d{2} for these 9$/);
+assert.equal(dozenShare.totalText, Wanted.summary(dozenShare.cards, item => item.price).totalText);
+assert.notEqual(dozenShare.total, Wanted.summary(dozen, item => item.price).total);
+assert.match(ui, /L\.shareLabel\(payload\)/);
+assert.equal((ui.match(/L\.shareLabel\(payload\)/g) || []).length >= 2, true);
 
 const evil = Wanted.buildShare([{
   id: "base1-4",
@@ -420,6 +439,55 @@ try {
   note(recv.buttons.includes("Copy link") && recv.buttons.includes("Save PNG") && !recv.buttons.includes("Open X"), "received showcase keeps Copy link and Save PNG only", recv.buttons.join(","));
   note(recvErrors.length === 0, "received showcase has no console errors", recvErrors.join(" | "));
   await received.close();
+
+  const twelve = [];
+  for (let i = 1; i <= 12; i++) {
+    twelve.push({
+      id: "base1-" + i,
+      name: "Gift " + i,
+      set: "Base",
+      setId: "base1",
+      number: String(i),
+      thumb: "https://assets.tcgdex.net/en/base/base1/" + i + "/low.webp",
+      img: "https://assets.tcgdex.net/en/base/base1/" + i + "/high.webp"
+    });
+  }
+  const twelveBoot = boot.replace(
+    /localStorage\.setItem\("binderhuntWish", .*?\);/,
+    "localStorage.setItem(\"binderhuntWish\", " + JSON.stringify(JSON.stringify(twelve)) + ");"
+  ).replace(
+    /localStorage\.setItem\("bh\.mostwanted\.v1", .*?\);/,
+    "localStorage.setItem(\"bh.mostwanted.v1\", " + JSON.stringify(JSON.stringify({ v: 1, ids: twelve.map(card => card.id) })) + ");"
+  );
+  const sender = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await sender.addInitScript(twelveBoot);
+  await openWanted(sender);
+  await sender.waitForFunction(() => {
+    const total = document.getElementById("wantedTotal");
+    return total && total.textContent && total.textContent !== "No price yet";
+  }, { timeout: 20000 }).catch(() => {});
+  await sender.click("#shareWanted");
+  await sender.waitForSelector("#wantedSheet:not([hidden])", { timeout: 10000 });
+  const senderShare = await sender.evaluate(() => ({
+    label: (document.querySelector("#wantedPoster .wanted-count") || {}).textContent || "",
+    link: (document.getElementById("wantedLink") || {}).value || "",
+    pngSource: String(window.BinderMostWanted && BinderMostWanted.shareLabel ? "shareLabel" : "")
+  }));
+  const expected = Wanted.shareLabel(Wanted.readQuery(senderShare.link));
+  note(senderShare.label === expected, "12-card sender sheet matches the received-link total and label", senderShare.label + " vs " + expected);
+  note(/12 starred · top 9 shown · \$[0-9,]+\.\d{2} for these 9/.test(senderShare.label), "12-card sender label names the shown cards", senderShare.label);
+  note(senderShare.pngSource === "shareLabel", "PNG paints the same shareLabel text source");
+  const pngUi = readFileSync(resolve(root, "js/mostwanted-ui.js"), "utf8");
+  note(/ctx\.fillText\(L\.shareLabel\(payload\)/.test(pngUi), "PNG text source is shareLabel");
+  await sender.close();
+
+  const twelveRecv = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const twelveQuery = senderShare.link.split("?")[1];
+  await twelveRecv.goto("http://127.0.0.1:" + PORT + "/index.html?" + twelveQuery, { waitUntil: "domcontentloaded" });
+  await twelveRecv.waitForSelector("#wantedSheet:not([hidden])", { timeout: 20000 });
+  const twelveRecvLabel = await twelveRecv.evaluate(() => (document.querySelector("#wantedPoster .wanted-count") || {}).textContent || "");
+  note(twelveRecvLabel === senderShare.label, "12-card received link shows the same total and label", twelveRecvLabel);
+  await twelveRecv.close();
 } catch (error) {
   problems.push(String(error && error.stack || error));
   console.log("FAIL", error);
