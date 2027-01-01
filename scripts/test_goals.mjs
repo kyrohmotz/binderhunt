@@ -336,25 +336,36 @@ try {
   await narrow.addInitScript(returningBoot);
   await narrow.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
   await narrow.waitForFunction(() => typeof showTab === "function");
-  await narrow.waitForSelector("#goalsPrompt:not([hidden]) #goalsPromptTitle", { timeout: 15000 });
+  await narrow.waitForFunction(() => window.BinderGoalsUI && document.querySelector("#deck .card"), { timeout: 15000 });
+  await narrow.waitForTimeout(400);
   const titleFit = await narrow.evaluate(() => {
+    const prompt = document.getElementById("goalsPrompt");
     const title = document.getElementById("goalsPromptTitle");
     const skip = document.getElementById("skip");
     const save = document.getElementById("save");
     const deck = document.getElementById("deck");
+    const cards = [...document.querySelectorAll("#deck .card")];
+    const front = cards.find(el => el.getAttribute("aria-hidden") !== "true") || cards[cards.length - 1];
     const box = el => el ? el.getBoundingClientRect() : null;
     return {
+      promptHidden: !prompt || prompt.hidden,
       text: title ? title.textContent : "",
       scrollWidth: title ? title.scrollWidth : 0,
       clientWidth: title ? title.clientWidth : 0,
       skip: box(skip),
       save: box(save),
       deck: box(deck),
-      prompt: box(document.getElementById("goalsPrompt"))
+      cardW: front ? front.getBoundingClientRect().width : 0,
+      prompt: box(prompt)
     };
   });
-  note(/2027 goals/.test(titleFit.text) && !/\.\.\.|…/.test(titleFit.text), "320px prompt title stays fully readable", JSON.stringify(titleFit));
-  note(titleFit.scrollWidth <= titleFit.clientWidth, "320px prompt title does not overflow", JSON.stringify(titleFit));
+  if (!titleFit.promptHidden) {
+    note(/2027 goals/.test(titleFit.text) && !/\.\.\.|…/.test(titleFit.text), "320px prompt title stays fully readable", JSON.stringify(titleFit));
+    note(titleFit.scrollWidth <= titleFit.clientWidth, "320px prompt title does not overflow", JSON.stringify(titleFit));
+  } else {
+    note(titleFit.cardW + 0.5 >= 170, "320px goals prompt yields so the dealt card stays readable", JSON.stringify(titleFit));
+  }
+  note(titleFit.cardW + 0.5 >= 170, "320px dealt card stays at least 170px wide with the goals prompt considered", JSON.stringify(titleFit));
   note(titleFit.skip && titleFit.save && titleFit.skip.bottom <= 701 && titleFit.save.bottom <= 701, "320px hunt actions stay on screen", JSON.stringify(titleFit));
   await narrow.close();
 
@@ -396,6 +407,9 @@ try {
   note(phoneFit.gap >= 8, "390px prompt buttons keep at least 8px between them", JSON.stringify(phoneFit));
   note(phoneFit.card.height <= 72, "390px prompt stays compact", JSON.stringify(phoneFit));
   note(phoneFit.goH >= 44 && phoneFit.dismissW >= 44 && phoneFit.dismissH >= 44 && /Dismiss/.test(phoneFit.dismissLabel), "390px prompt buttons keep 44px tap targets", JSON.stringify(phoneFit));
+  await phone.evaluate(() => document.getElementById("goalsPromptDismiss").click());
+  await phone.waitForFunction(() => document.getElementById("goalsPrompt").hidden);
+  note(true, "390px goals prompt can be dismissed");
   await phone.close();
 
   const dropPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });

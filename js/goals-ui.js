@@ -206,8 +206,12 @@
       onboardThisVisit: onboardThisVisit
     });
     if (!show) { hidePrompt(); return; }
+    const viewW = document.documentElement.clientWidth || window.innerWidth;
+    const viewH = document.documentElement.clientHeight || window.innerHeight;
+    const filtersOn = typeof filterFacts === "function" && filterFacts().length > 0;
+    if (viewH < 760 && filtersOn) { hidePrompt(); return; }
     node.hidden = false;
-    const title = window.innerWidth <= 360 ? "Your 2027 goals" : "Set your 2027 goals";
+    const title = viewW <= 360 ? "Your 2027 goals" : "Set your 2027 goals";
     node.innerHTML = `<div class="goals-prompt-card">
       <p class="goals-prompt-copy"><b id="goalsPromptTitle">${esc(title)}</b></p>
       <div class="goals-prompt-actions">
@@ -228,7 +232,9 @@
       announce("2027 goals prompt dismissed.");
       const deck = document.getElementById("deck");
       if (deck && typeof deck.focus === "function") deck.focus();
+      if (typeof protectHuntCard === "function") protectHuntCard();
     };
+    if (typeof protectHuntCard === "function") protectHuntCard();
   }
 
   function ensureSheet() {

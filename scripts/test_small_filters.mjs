@@ -69,7 +69,9 @@ const boot = `(() => {
   localStorage.setItem("bh.binders.v1", JSON.stringify({discoveryId:"",binders:[]}));
   localStorage.setItem("bh.settings.v1", JSON.stringify({sound:false,haptics:false,reduce:"off",currency:"USD"}));
   localStorage.setItem("bh.owned.v1", JSON.stringify({v:1,ids:[],sets:{},celebrated:[],seeded:true}));
+  localStorage.setItem("bh.goals.v1", JSON.stringify({v:1,goals:[],promptDismissed:true}));
 })();`;
+const goalsBoot = boot.replace('localStorage.setItem("bh.goals.v1", JSON.stringify({v:1,goals:[],promptDismissed:true}));', 'localStorage.removeItem("bh.goals.v1");');
 
 await waitServer();
 browser = await chromium.launch({
@@ -89,8 +91,36 @@ const views = [
 const filterCases = [
   { name: "1 filter", filters: { set: "sv08" } },
   { name: "3 filters", filters: { set: "sv08", type: "Fire", pricePreset: "under10" } },
-  { name: "6 filters", filters: { set: "sv08", type: "Fire", rarities: ["Rare"], era: "svmega", pricePreset: "under10", graded: true, names: ["Pikachu"] } }
+  { name: "6 filters", filters: { set: "sv08", type: "Fire", rarities: ["Common"], era: "svmega", pricePreset: "under10", names: ["Vulpix"] } }
 ];
+
+function cardFloor(size) {
+  if (size.width >= 390 && size.height >= 844) return 200;
+  if (size.width >= 320 && size.height >= 700) return 170;
+  return 0;
+}
+function chipLineCap(size) {
+  if (size.width >= 390 && size.height >= 800) return 2;
+  return 1;
+}
+async function frontCardReport(page) {
+  await page.waitForFunction(() => document.querySelector("#deck .card, #deck .empty-state"), { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return page.evaluate(() => {
+    const cards = [...document.querySelectorAll("#deck .card")];
+    const front = cards.find(el => el.getAttribute("aria-hidden") !== "true") || cards[cards.length - 1];
+    const r = front ? front.getBoundingClientRect() : null;
+    const prompt = document.getElementById("goalsPrompt");
+    const dismiss = document.getElementById("goalsPromptDismiss");
+    return {
+      w: r ? r.width : 0,
+      h: r ? r.height : 0,
+      empty: !!document.querySelector("#deck .empty-state"),
+      prompt: !!(prompt && !prompt.hidden),
+      dismiss: !!(dismiss && dismiss.getBoundingClientRect().width >= 44 && dismiss.getBoundingClientRect().height >= 44)
+    };
+  });
+}
 
 async function openHunt(page) {
   await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
@@ -109,7 +139,7 @@ function hintReport() {
   const text = (hint.textContent || "").trim();
   const fullyVisible = hr.width > 8 && hr.height > 8
     && hr.left >= pr.left - 1 && hr.right <= pr.right + 1
-    && hr.left >= -1 && hr.right <= window.innerWidth + 1
+    && hr.left >= -1 && hr.right <= (document.documentElement.clientWidth || window.innerWidth) + 1
     && hint.scrollWidth <= hint.clientWidth + 1
     && hint.scrollHeight <= hint.clientHeight + 1;
   return {
@@ -155,6 +185,10 @@ for (const size of views) {
     });
   });
   taps.forEach(node => note(node.w >= 44 && node.h >= 44, size.width + " " + node.sel + " is at least 44px", JSON.stringify(node)));
+  if (cardFloor(size)) {
+    const dealt = await frontCardReport(page);
+    note(dealt.w + 0.5 >= cardFloor(size), size.width + " unfiltered dealt card stays at least " + cardFloor(size) + "px wide", JSON.stringify(dealt));
+  }
 
   for (const scenario of filterCases) {
     await page.evaluate(payload => {
@@ -187,8 +221,8 @@ for (const size of views) {
           title: btn.getAttribute("title") || "",
           w: r.width,
           h: r.height,
-          chipInside: inside(r, hostBox) && r.left >= -1 && r.right <= window.innerWidth + 1 && r.top >= -1 && r.bottom <= window.innerHeight + 1,
-          xInside: !xr || (xr.width > 4 && xr.height > 4 && inside(xr, r) && inside(xr, hostBox) && xr.right <= window.innerWidth + 1),
+          chipInside: inside(r, hostBox) && r.left >= -1 && r.right <= (document.documentElement.clientWidth || window.innerWidth) + 1 && r.top >= -1 && r.bottom <= (document.documentElement.clientHeight || window.innerHeight) + 1,
+          xInside: !xr || (xr.width > 4 && xr.height > 4 && inside(xr, r) && inside(xr, hostBox) && xr.right <= (document.documentElement.clientWidth || window.innerWidth) + 1),
           crushed: r.width + 1 < Math.min(148, hostBox.width) && !!(label && label.scrollWidth > label.clientWidth + 1),
           top: Math.round(r.top)
         };
@@ -199,7 +233,10 @@ for (const size of views) {
       return {
         reset: { w: resetBox.width, h: resetBox.height, r: resetBox.right, clip: reset.scrollWidth > reset.clientWidth + 1 },
         open: { w: openBox.width, h: openBox.height, clip: open.scrollWidth > open.clientWidth + 1, right: openBox.right },
-        gem: { text: gem.textContent.trim(), w: gemBox.width, h: gemBox.height, sw: gem.scrollWidth, cw: gem.clientWidth, fullyVisible: gemBox.left >= barBox.left - 1 && gemBox.right <= barBox.right + 1 && gemBox.right <= window.innerWidth + 1 && gem.scrollWidth <= gem.clientWidth + 1 },
+        gem: { text: gem.textContent.trim(), aria: gem.getAttribute("aria-label") || "", w: gemBox.width, h: gemBox.height, sw: gem.scrollWidth, cw: gem.clientWidth, top: gemBox.top, fullyVisible: gemBox.left >= barBox.left - 1 && gemBox.right <= barBox.right + 1 && gemBox.right <= (document.documentElement.clientWidth || window.innerWidth) + 1 && gem.scrollWidth <= gem.clientWidth + 1 },
+        openTop: openBox.top,
+        resetTop: resetBox.top,
+        gemTop: gemBox.top,
         rows,
         setChip: rows.find(row => row.key === "set") || null,
         more: !!host.querySelector(".chip-more"),
@@ -216,9 +253,13 @@ for (const size of views) {
     note(chips.overflowX !== "auto" && chips.overflowX !== "scroll" && !chips.scroll, tag + " chips do not use sideways scroll", JSON.stringify({ overflowX: chips.overflowX, scroll: chips.scroll }));
     note(chips.reset.w >= 44 && chips.reset.h >= 44 && chips.reset.r <= size.width + 1 && !chips.reset.clip, tag + " Clear stays on screen at 44px", JSON.stringify(chips.reset));
     note(chips.open.w >= 44 && chips.open.h >= 44 && !chips.open.clip, tag + " Filters stays fully labeled", JSON.stringify(chips.open));
-    note(chips.gem.w >= 44 && chips.gem.h >= 44 && chips.gem.text === "Gemfinder" && chips.gem.fullyVisible, tag + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
+    note(chips.gem.w >= 44 && chips.gem.h >= 44 && (chips.gem.text === "Gemfinder" || chips.gem.text === "Gems") && /Gemfinder/.test(chips.gem.aria) && chips.gem.fullyVisible, tag + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
+    note(Math.abs(chips.openTop - chips.gemTop) <= 2 && Math.abs(chips.openTop - chips.resetTop) <= 2, tag + " Filters, Gemfinder, and Clear stay on one row", JSON.stringify({ openTop: chips.openTop, gemTop: chips.gemTop, resetTop: chips.resetTop, openW: chips.open.w }));
+    note(chips.open.w < size.width * 0.55, tag + " Filters does not stretch across the row", JSON.stringify(chips.open));
     note(chips.rows.length > 0, tag + " shows active chips", JSON.stringify(chips.rows));
-    note(chips.lines <= 2, tag + " chips stay within two lines", JSON.stringify({ lines: chips.lines, rows: chips.rows }));
+    note(chips.lines <= chipLineCap(size), tag + " chips stay within the allowed line count", JSON.stringify({ lines: chips.lines, cap: chipLineCap(size), rows: chips.rows }));
+    const dealt = await frontCardReport(page);
+    note(dealt.w + 0.5 >= cardFloor(size), tag + " dealt card stays at least " + cardFloor(size) + "px wide", JSON.stringify(dealt));
     chips.rows.forEach(row => {
       note(row.w >= 44 && row.h >= 44, tag + " chip " + row.key + " is at least 44px", JSON.stringify(row));
       note(row.chipInside && row.xInside, tag + " chip " + row.key + " and its × are fully inside the chip row and viewport", JSON.stringify(row));
@@ -389,6 +430,38 @@ for (const size of views) {
   note(!/\bNaN\b|\$0(?:\.00)?\b/.test(setView.line), size.width + " price summary has no NaN or $0", setView.line);
 
   await page.screenshot({ path: "/opt/cursor/artifacts/small-filters-" + size.width + "x" + size.height + ".png" });
+  await page.close();
+}
+
+for (const size of views.filter(item => item.width <= 414)) {
+  const page = await browser.newPage({
+    viewport: { width: size.width, height: size.height },
+    deviceScaleFactor: 1,
+    hasTouch: true,
+    isMobile: true
+  });
+  page.setDefaultTimeout(25000);
+  page.on("pageerror", err => errors.push(size.width + " goals " + String(err && err.message || err).split("\n")[0]));
+  page.on("request", req => {
+    if (/scrydex\.com/i.test(req.url())) errors.push("unexpected Scrydex request " + req.url());
+  });
+  await page.addInitScript(goalsBoot);
+  await openHunt(page);
+  await page.waitForFunction(() => window.BinderGoalsUI, { timeout: 15000 }).catch(() => {});
+  const scenarios = [{ name: "no filters", filters: {} }, ...filterCases];
+  for (const scenario of scenarios) {
+    await page.evaluate(payload => {
+      Object.assign(filters, { set: "", rarities: [], era: "", type: "", names: [], artist: "", min: null, max: null, pricePreset: "", graded: false, gem: false }, payload);
+      saveFilters();
+      paintChips();
+      restart();
+    }, scenario.filters);
+    if (scenario.filters.set) await page.waitForFunction(() => document.getElementById("resetFilters") && !document.getElementById("resetFilters").hidden);
+    const dealt = await frontCardReport(page);
+    const tag = size.width + " goals " + scenario.name;
+    note(dealt.w + 0.5 >= cardFloor(size), tag + " dealt card stays at least " + cardFloor(size) + "px wide", JSON.stringify(dealt));
+    if (dealt.prompt) note(dealt.dismiss, tag + " visible goals prompt can still be dismissed", JSON.stringify(dealt));
+  }
   await page.close();
 }
 

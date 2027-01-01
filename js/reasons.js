@@ -428,6 +428,7 @@
       deck.dataset.reasonLabel = note;
       deck.setAttribute("aria-label", base ? base + ", " + note : note);
     }
+    if (typeof protectHuntCard === "function") protectHuntCard();
   }
 
   function hook(original, assign, after) {

@@ -197,17 +197,18 @@ async function chipReport() {
     const rr = box(reset);
     const or = box(open);
     const overlap = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
-    const chips = [...scroller.querySelectorAll("[data-clear]")].filter(chip => !chip.hidden).map(chip => {
+    const chips = [...scroller.querySelectorAll("[data-clear], .chip-more")].filter(chip => !chip.hidden).map(chip => {
       const mark = chip.querySelector(".xmark");
       const cr = box(chip);
-      const r = box(mark);
+      const r = mark ? box(mark) : cr;
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       const hit = hitAt(cx, cy);
+      const viewW = document.documentElement.clientWidth || window.innerWidth;
       return {
-        key: chip.dataset.clear,
+        key: chip.dataset.clear || "more",
         label: chip.textContent.trim(),
-        chipInside: cr.left >= sr.left - 1 && cr.right <= sr.right + 1 && cr.top >= sr.top - 1 && cr.bottom <= sr.bottom + 1 && cr.right <= window.innerWidth + 1,
+        chipInside: cr.left >= sr.left - 1 && cr.right <= sr.right + 1 && cr.top >= sr.top - 1 && cr.bottom <= sr.bottom + 1 && cr.right <= viewW + 1,
         visible: r.width > 2 && r.height > 2 && r.left >= cr.left - 1 && r.right <= cr.right + 1 && cx >= sr.left + 0.5 && cx <= sr.right - 0.5,
         hitId: hit.id,
         hitClear: hit.clear,
@@ -239,8 +240,12 @@ for (const width of [390, 320]) {
   note(report.overflowX !== "auto" && report.overflowX !== "scroll" && report.scrollWidth <= report.clientWidth + 2, width + " chip row wraps instead of scrolling", JSON.stringify({ scroll: report.scrollWidth, client: report.clientWidth, overflowX: report.overflowX }));
   note(!report.scrollerOverlapsReset, width + " chip row does not sit under Clear", JSON.stringify(report));
   note(!report.scrollerOverlapsOpen, width + " chip row does not sit under Filters", JSON.stringify(report));
-  note(report.chips.length === 3, width + " shows every active chip", JSON.stringify(report.chips));
+  note(report.chips.length >= 1 && (report.chips.length === 3 || report.chips.some(chip => chip.key === "more")), width + " shows every active chip or a +N more control", JSON.stringify(report.chips));
   report.chips.forEach(mark => {
+    if (mark.key === "more") {
+      note(mark.chipInside && mark.visible !== false, width + " +N more stays fully visible", JSON.stringify(mark));
+      return;
+    }
     note(mark.chipInside && mark.visible && mark.hitClear === mark.key && mark.hitId !== "resetFilters" && mark.hitId !== "openFilters" && !mark.insideReset && !mark.insideOpen, width + " × for " + mark.label + " is fully visible and receives the tap", JSON.stringify(mark));
   });
 }

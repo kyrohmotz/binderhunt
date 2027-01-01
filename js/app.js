@@ -3040,7 +3040,10 @@ function layoutStack(){
     el.style.transform = depth ? `translate3d(0, ${6 + depth * 3}px, 0) scale(${1 - depth * 0.035})` : "";
   });
   paintCaption();
-  if (!cards.some(el => el.classList.contains("dragging") || el.classList.contains("leaving"))) alignHuntColumn();
+  if (!cards.some(el => el.classList.contains("dragging") || el.classList.contains("leaving"))) {
+    alignHuntColumn();
+    if (typeof protectHuntCard === "function") protectHuntCard();
+  }
 }
 function alignHuntColumn(){
   const root = document.getElementById("viewHunt");
@@ -3659,10 +3662,18 @@ function chipBoxInside(chip, host){
   if (!chip || chip.hidden) return true;
   const r = chip.getBoundingClientRect();
   const h = host.getBoundingClientRect();
+  const viewW = document.documentElement.clientWidth || window.innerWidth;
   return r.width > 1 && r.height > 1
     && r.left >= h.left - 1 && r.right <= h.right + 1
     && r.top >= h.top - 1 && r.bottom <= h.bottom + 1
-    && r.left >= -1 && r.right <= window.innerWidth + 1;
+    && r.left >= -1 && r.right <= viewW + 1;
+}
+function viewSize(){
+  const doc = document.documentElement;
+  return {
+    w: doc.clientWidth || window.innerWidth,
+    h: doc.clientHeight || window.innerHeight
+  };
 }
 function chipCrushed(chip, host){
   if (!chip || chip.hidden) return false;
@@ -3702,12 +3713,57 @@ function ensureMoreChip(host){
   host.appendChild(more);
   return more;
 }
-function collapseChipLines(host){
+function phoneHunt(){
+  return viewSize().w < 1024;
+}
+function chipLineLimit(){
+  const view = viewSize();
+  if (!phoneHunt()) return 2;
+  if (view.w >= 390 && view.h >= 800) return 2;
+  return 1;
+}
+function huntCardFloor(){
+  const view = viewSize();
+  if (view.w >= 390 && view.h >= 844) return 200;
+  if (view.w >= 320 && view.h >= 700) return 170;
+  return 0;
+}
+function dealtCardWidth(){
+  const cards = [...document.querySelectorAll("#deck .card")];
+  const card = cards.find(el => el.getAttribute("aria-hidden") !== "true") || cards[cards.length - 1];
+  return card ? card.getBoundingClientRect().width : 0;
+}
+function cardMeetsFloor(){
+  const floor = huntCardFloor();
+  const width = dealtCardWidth();
+  return !floor || width < 2 || width + 0.5 >= floor;
+}
+function setGemLabel(compact){
+  const gem = document.getElementById("gemMode");
+  if (!gem) return;
+  gem.textContent = compact ? "Gems" : "Gemfinder";
+  gem.setAttribute("aria-label", "Gemfinder. Hand-picked eras and rarities that fly under the radar.");
+  gem.title = "Hand-picked eras and rarities that fly under the radar.";
+}
+function controlRowFits(bar){
+  const barBox = bar.getBoundingClientRect();
+  return ["openFilters", "gemMode", "resetFilters"].every(id => {
+    const el = document.getElementById(id);
+    if (!el || el.hidden) return true;
+    const r = el.getBoundingClientRect();
+    return r.left >= barBox.left - 1 && r.right <= barBox.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+  });
+}
+function chipsFitHost(host){
+  return visibleFilterChips(host).every(chip => chipBoxInside(chip, host) && !chipCrushed(chip, host));
+}
+function collapseChipLines(host, limit){
+  const maxLines = limit || 2;
   const chips = [...host.querySelectorAll("[data-clear], span.chip.on")];
   chips.forEach(chip => { chip.hidden = false; });
   const old = host.querySelector(".chip-more");
   if (old) old.remove();
-  if (chipLineCount(host) <= 2) return;
+  if (chipLineCount(host) <= maxLines && chipsFitHost(host)) return;
   const more = ensureMoreChip(host);
   let hidden = 0;
   for (let i = chips.length - 1; i >= 0; i--) {
@@ -3716,7 +3772,7 @@ function collapseChipLines(host){
     more.textContent = "+" + hidden + " more";
     more.setAttribute("aria-label", hidden + (hidden === 1 ? " more filter" : " more filters") + ". Opens filters.");
     more.title = more.getAttribute("aria-label");
-    if (chipLineCount(host) <= 2 && chipBoxInside(more, host)) break;
+    if (chipLineCount(host) <= maxLines && chipsFitHost(host) && chipBoxInside(more, host)) break;
   }
 }
 function fitChipBar(){
@@ -3727,33 +3783,39 @@ function fitChipBar(){
   chips.forEach(chip => { chip.hidden = false; });
   const old = host.querySelector(".chip-more");
   if (old) old.remove();
-  bar.classList.remove("stacked", "tight");
+  bar.classList.remove("stacked", "tight", "compact");
   host.classList.remove("wrap");
   host.scrollLeft = 0;
+  setGemLabel(false);
+  if (phoneHunt() && !controlRowFits(bar)) {
+    setGemLabel(true);
+    bar.classList.add("compact");
+  }
   const hint = host.querySelector(".filter-hint");
   const overflow = host.scrollWidth > host.clientWidth + 1;
   const hintClip = !!(hint && (hint.scrollWidth > hint.clientWidth + 1 || hint.getBoundingClientRect().right > host.getBoundingClientRect().right + 1));
   const clipped = chips.some(chip => chipCrushed(chip, host));
+  const lines = chipLineLimit();
   if (overflow || hintClip || clipped) {
     bar.classList.add("stacked");
-    host.classList.add("wrap");
+    if (lines > 1) host.classList.add("wrap");
   }
-  const open = document.getElementById("openFilters");
-  const gem = document.getElementById("gemMode");
-  const reset = document.getElementById("resetFilters");
-  const barBox = bar.getBoundingClientRect();
-  const topClip = [open, gem, reset].some(el => {
-    if (!el || el.hidden) return false;
-    const r = el.getBoundingClientRect();
-    return r.left < barBox.left - 1 || r.right > barBox.right + 1 || el.scrollWidth > el.clientWidth + 1;
-  });
-  if (topClip) {
-    bar.classList.add("tight");
-    bar.classList.remove("stacked");
-    host.classList.add("wrap");
+  if (chips.length) collapseChipLines(host, lines);
+  if (lines > 1 && !cardMeetsFloor()) {
+    host.classList.remove("wrap");
+    collapseChipLines(host, 1);
   }
-  if (chips.length) collapseChipLines(host);
   syncChipFade();
+}
+function protectHuntCard(){
+  fitChipBar();
+  const prompt = document.getElementById("goalsPrompt");
+  if (prompt && !prompt.hidden && !cardMeetsFloor()) {
+    prompt.hidden = true;
+    fitChipBar();
+  }
+  const row = document.getElementById("reasonRow");
+  if (row && !row.hidden && !cardMeetsFloor()) row.hidden = true;
 }
 function setGemMode(on){
   const next = !!on;
@@ -3814,8 +3876,10 @@ function paintChips(){
   const opener = document.getElementById("openFilters");
   if (opener && sheet) opener.setAttribute("aria-expanded", sheet.hidden ? "false" : "true");
   paintGemChrome();
-  fitChipBar();
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(fitChipBar);
+  protectHuntCard();
+  if (window.BinderGoalsUI && typeof BinderGoalsUI.paintPrompt === "function") BinderGoalsUI.paintPrompt();
+  protectHuntCard();
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(protectHuntCard);
 }
 function paintContext(){
   const b = discoveryBinder();
@@ -9723,7 +9787,9 @@ ensureFx();
 deck.addEventListener("dragstart", e => e.preventDefault());
 let resizeTick = 0;
 window.addEventListener("resize", () => {
-  fitChipBar();
+  protectHuntCard();
+  if (window.BinderGoalsUI && typeof BinderGoalsUI.paintPrompt === "function") BinderGoalsUI.paintPrompt();
+  protectHuntCard();
   alignHuntColumn();
   clearTimeout(resizeTick);
   resizeTick = setTimeout(() => {
