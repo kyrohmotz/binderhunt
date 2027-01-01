@@ -303,10 +303,10 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 #setsScroll .setvalue-note{margin:0;overflow-wrap:anywhere}
 #setsScroll .chase{display:flex;gap:6px;margin:0;padding:0 0 2px;list-style:none;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}
 #setsScroll .chase li{flex:0 0 auto;min-width:0}
-#setsScroll .chase button{display:flex;align-items:center;gap:6px;min-height:44px;max-width:none;padding:6px 10px;background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:2px 2px 0 var(--ink);font-family:var(--display);text-align:left;color:var(--ink)}
+#setsScroll .chase button{display:flex;align-items:center;gap:6px;min-height:44px;max-width:min(100%,calc(100vw - 28px));padding:6px 10px;background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:2px 2px 0 var(--ink);font-family:var(--display);text-align:left;color:var(--ink)}
 #setsScroll .chase button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 #setsScroll .chase-price{font-family:Nunito,sans-serif;font-weight:800;font-size:14px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
-#setsScroll .chase-name{font-size:14px;line-height:1.2;max-width:none;white-space:nowrap}
+#setsScroll .chase-name{font-size:14px;line-height:1.2;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #setsScroll.fitting:has(.setvalue){overflow-x:hidden;overflow-y:auto}
 #setsScroll.fitting:has(.setvalue) .setpage{flex:none;min-height:min-content;width:100%;max-width:100%}
 #setsScroll.fitting:has(.setvalue) .setflip,
