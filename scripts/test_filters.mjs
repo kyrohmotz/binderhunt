@@ -193,54 +193,36 @@ async function chipReport() {
         clear: top && top.closest ? (top.closest("[data-clear]") || {}).dataset && top.closest("[data-clear]").dataset.clear || "" : ""
       };
     }
-    function inspect(where) {
-      scroller.scrollLeft = where === "end" ? scroller.scrollWidth : 0;
-      const sr = box(scroller);
-      const rr = box(reset);
-      const or = box(open);
-      const overlap = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
-      const marks = [...scroller.querySelectorAll(".xmark")].map(mark => {
-        const chip = mark.closest("[data-clear]");
-        const r = box(mark);
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        const visible = r.width > 2 && r.height > 2 && cx >= sr.left + 0.5 && cx <= sr.right - 0.5 && cy >= sr.top + 0.5 && cy <= sr.bottom - 0.5;
-        const hit = hitAt(cx, cy);
-        return {
-          key: chip ? chip.dataset.clear : "",
-          label: chip ? chip.textContent.trim() : "",
-          visible,
-          hitId: hit.id,
-          hitClear: hit.clear,
-          insideReset: cx >= rr.left && cx <= rr.right && cy >= rr.top && cy <= rr.bottom,
-          insideOpen: cx >= or.left && cx <= or.right && cy >= or.top && cy <= or.bottom
-        };
-      });
-      return {
-        scrollWidth: scroller.scrollWidth,
-        clientWidth: scroller.clientWidth,
-        scrollerOverlapsReset: overlap(sr, rr),
-        scrollerOverlapsOpen: overlap(sr, or),
-        marks
-      };
-    }
-    const each = [...scroller.querySelectorAll(".xmark")].map(mark => {
-      mark.scrollIntoView({ inline: "nearest", block: "nearest" });
-      const chip = mark.closest("[data-clear]");
-      const sr = box(scroller);
+    const sr = box(scroller);
+    const rr = box(reset);
+    const or = box(open);
+    const overlap = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    const chips = [...scroller.querySelectorAll("[data-clear]")].filter(chip => !chip.hidden).map(chip => {
+      const mark = chip.querySelector(".xmark");
+      const cr = box(chip);
       const r = box(mark);
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       const hit = hitAt(cx, cy);
       return {
-        key: chip ? chip.dataset.clear : "",
-        visible: cx >= sr.left + 0.5 && cx <= sr.right - 0.5 && cy >= sr.top + 0.5 && cy <= sr.bottom - 0.5,
+        key: chip.dataset.clear,
+        label: chip.textContent.trim(),
+        chipInside: cr.left >= sr.left - 1 && cr.right <= sr.right + 1 && cr.top >= sr.top - 1 && cr.bottom <= sr.bottom + 1 && cr.right <= window.innerWidth + 1,
+        visible: r.width > 2 && r.height > 2 && r.left >= cr.left - 1 && r.right <= cr.right + 1 && cx >= sr.left + 0.5 && cx <= sr.right - 0.5,
         hitId: hit.id,
-        hitClear: hit.clear
+        hitClear: hit.clear,
+        insideReset: cx >= rr.left && cx <= rr.right && cy >= rr.top && cy <= rr.bottom,
+        insideOpen: cx >= or.left && cx <= or.right && cy >= or.top && cy <= or.bottom
       };
     });
-    scroller.scrollLeft = 0;
-    return { start: inspect("start"), end: inspect("end"), each };
+    return {
+      scrollWidth: scroller.scrollWidth,
+      clientWidth: scroller.clientWidth,
+      overflowX: getComputedStyle(scroller).overflowX,
+      scrollerOverlapsReset: overlap(sr, rr),
+      scrollerOverlapsOpen: overlap(sr, or),
+      chips
+    };
   });
 }
 
@@ -254,16 +236,12 @@ for (const width of [390, 320]) {
   await page.setViewportSize({ width, height: 844 });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const report = await chipReport();
-  const visible = report.start.marks.filter(mark => mark.visible).concat(report.end.marks.filter(mark => mark.visible));
-  note(report.start.scrollWidth > report.start.clientWidth + 2, width + " chip row scrolls instead of covering Clear", JSON.stringify({ scroll: report.start.scrollWidth, client: report.start.clientWidth }));
-  note(!report.start.scrollerOverlapsReset && !report.end.scrollerOverlapsReset, width + " chip scroller does not sit under Clear", JSON.stringify(report.start));
-  note(!report.start.scrollerOverlapsOpen && !report.end.scrollerOverlapsOpen, width + " chip scroller does not sit under Filters", JSON.stringify(report.start));
-  note(visible.length > 0, width + " has a visible ×", JSON.stringify(report));
-  visible.forEach(mark => {
-    note(mark.hitClear === mark.key && mark.hitId !== "resetFilters" && mark.hitId !== "openFilters" && !mark.insideReset && !mark.insideOpen, width + " × for " + mark.label + " receives the tap", JSON.stringify(mark));
-  });
-  report.each.forEach(mark => {
-    note(mark.visible && mark.hitClear === mark.key && mark.hitId !== "resetFilters", width + " scrolled × for " + mark.key + " receives the tap", JSON.stringify(mark));
+  note(report.overflowX !== "auto" && report.overflowX !== "scroll" && report.scrollWidth <= report.clientWidth + 2, width + " chip row wraps instead of scrolling", JSON.stringify({ scroll: report.scrollWidth, client: report.clientWidth, overflowX: report.overflowX }));
+  note(!report.scrollerOverlapsReset, width + " chip row does not sit under Clear", JSON.stringify(report));
+  note(!report.scrollerOverlapsOpen, width + " chip row does not sit under Filters", JSON.stringify(report));
+  note(report.chips.length === 3, width + " shows every active chip", JSON.stringify(report.chips));
+  report.chips.forEach(mark => {
+    note(mark.chipInside && mark.visible && mark.hitClear === mark.key && mark.hitId !== "resetFilters" && mark.hitId !== "openFilters" && !mark.insideReset && !mark.insideOpen, width + " × for " + mark.label + " is fully visible and receives the tap", JSON.stringify(mark));
   });
 }
 

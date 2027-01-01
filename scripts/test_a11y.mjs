@@ -102,6 +102,7 @@ async function axe(page) {
 const steps = [
   ["hunt", "() => {}", "() => !!document.querySelector('#deck .card img, #deck .empty-state, #deck .ph')"],
   ["sets", "() => showTab('sets')", "() => !!document.querySelector('#modeSets')"],
+  ["opened-set", "() => openSet('sv08')", "() => !!document.querySelector('#setsScroll .setname h2') && /back to all sets/i.test(document.getElementById('context').getAttribute('aria-label') || '')"],
   ["pokemon", "() => openBrowse('pokemon', '')", "() => !!document.getElementById('browseFind')"],
   ["pokemon-chase", "() => openBrowse('pokemon', 'Pikachu')", "() => !!document.getElementById('browseTitle') && !!document.getElementById('chaseSort')"],
   ["illustrators", "() => openBrowse('illustrator', '')", "() => !!document.getElementById('browseFind')"],

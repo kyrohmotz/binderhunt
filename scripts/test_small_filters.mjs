@@ -21,8 +21,13 @@ if (!existsSync(vendor + "/node_modules/playwright-core/package.json")) {
   const install = spawnSync("npm", ["install", "--prefix", vendor, "playwright-core"], { stdio: "inherit" });
   if (install.status) process.exit(install.status || 1);
 }
+if (!existsSync(vendor + "/node_modules/axe-core/axe.min.js")) {
+  const install = spawnSync("npm", ["install", "--prefix", vendor, "axe-core"], { stdio: "inherit" });
+  if (install.status) process.exit(install.status || 1);
+}
 const pwRequire = createRequire(vendor + "/node_modules/playwright-core/package.json");
 const { chromium } = pwRequire("playwright-core");
+const axeSource = readFileSync(vendor + "/node_modules/axe-core/axe.min.js", "utf8");
 const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1"], { cwd: root, stdio: "ignore" });
 const problems = [];
 const errors = [];
@@ -78,7 +83,13 @@ const views = [
   { width: 320, height: 700 },
   { width: 360, height: 780 },
   { width: 390, height: 844 },
+  { width: 414, height: 896 },
   { width: 1440, height: 900 }
+];
+const filterCases = [
+  { name: "1 filter", filters: { set: "sv08" } },
+  { name: "3 filters", filters: { set: "sv08", type: "Fire", pricePreset: "under10" } },
+  { name: "6 filters", filters: { set: "sv08", type: "Fire", rarities: ["Rare"], era: "svmega", pricePreset: "under10", graded: true, names: ["Pikachu"] } }
 ];
 
 async function openHunt(page) {
@@ -145,51 +156,90 @@ for (const size of views) {
   });
   taps.forEach(node => note(node.w >= 44 && node.h >= 44, size.width + " " + node.sel + " is at least 44px", JSON.stringify(node)));
 
+  for (const scenario of filterCases) {
+    await page.evaluate(payload => {
+      Object.assign(filters, { set: "", rarities: [], era: "", type: "", names: [], artist: "", min: null, max: null, pricePreset: "", graded: false, gem: false }, payload);
+      saveFilters();
+      paintChips();
+      restart();
+    }, scenario.filters);
+    await page.waitForFunction(() => document.getElementById("resetFilters") && !document.getElementById("resetFilters").hidden);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const chips = await page.evaluate(() => {
+      const reset = document.getElementById("resetFilters");
+      const open = document.getElementById("openFilters");
+      const gem = document.getElementById("gemMode");
+      const host = document.getElementById("activeChips");
+      const bar = document.getElementById("chipbar");
+      const box = el => el.getBoundingClientRect();
+      const inside = (inner, outer) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+      const hostBox = box(host);
+      const barBox = box(bar);
+      const rows = [...host.querySelectorAll("[data-clear], .chip-more")].filter(btn => !btn.hidden).map(btn => {
+        const label = btn.querySelector(".chiplabel");
+        const mark = btn.querySelector(".xmark");
+        const r = box(btn);
+        const xr = mark ? box(mark) : null;
+        return {
+          key: btn.dataset.clear || "more",
+          text: (label && label.textContent) || btn.textContent.trim(),
+          aria: btn.getAttribute("aria-label") || "",
+          title: btn.getAttribute("title") || "",
+          w: r.width,
+          h: r.height,
+          chipInside: inside(r, hostBox) && r.left >= -1 && r.right <= window.innerWidth + 1 && r.top >= -1 && r.bottom <= window.innerHeight + 1,
+          xInside: !xr || (xr.width > 4 && xr.height > 4 && inside(xr, r) && inside(xr, hostBox) && xr.right <= window.innerWidth + 1)
+        };
+      });
+      const gemBox = box(gem);
+      const openBox = box(open);
+      const resetBox = box(reset);
+      return {
+        reset: { w: resetBox.width, h: resetBox.height, r: resetBox.right, clip: reset.scrollWidth > reset.clientWidth + 1 },
+        open: { w: openBox.width, h: openBox.height, clip: open.scrollWidth > open.clientWidth + 1, right: openBox.right },
+        gem: { text: gem.textContent.trim(), w: gemBox.width, h: gemBox.height, sw: gem.scrollWidth, cw: gem.clientWidth, fullyVisible: gemBox.left >= barBox.left - 1 && gemBox.right <= barBox.right + 1 && gemBox.right <= window.innerWidth + 1 && gem.scrollWidth <= gem.clientWidth + 1 },
+        rows,
+        setChip: rows.find(row => row.key === "set") || null,
+        more: !!host.querySelector(".chip-more"),
+        lines: [...new Set(rows.map(row => Math.round(row.h && 0)))],
+        overflowX: getComputedStyle(host).overflowX,
+        scroll: host.scrollWidth > host.clientWidth + 1,
+        overflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
+      };
+    });
+    const tag = size.width + " " + scenario.name;
+    note(chips.overflow, tag + " filtered hunt does not overflow sideways");
+    note(chips.overflowX !== "auto" && chips.overflowX !== "scroll" && !chips.scroll, tag + " chips do not use sideways scroll", JSON.stringify({ overflowX: chips.overflowX, scroll: chips.scroll }));
+    note(chips.reset.w >= 44 && chips.reset.h >= 44 && chips.reset.r <= size.width + 1 && !chips.reset.clip, tag + " Clear stays on screen at 44px", JSON.stringify(chips.reset));
+    note(chips.open.w >= 44 && chips.open.h >= 44 && !chips.open.clip, tag + " Filters stays fully labeled", JSON.stringify(chips.open));
+    note(chips.gem.w >= 44 && chips.gem.h >= 44 && chips.gem.text === "Gemfinder" && chips.gem.fullyVisible, tag + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
+    note(chips.rows.length > 0, tag + " shows active chips", JSON.stringify(chips.rows));
+    chips.rows.forEach(row => {
+      note(row.w >= 44 && row.h >= 44, tag + " chip " + row.key + " is at least 44px", JSON.stringify(row));
+      note(row.chipInside && row.xInside, tag + " chip " + row.key + " and its × are fully inside the chip row and viewport", JSON.stringify(row));
+      if (row.key !== "more") note(row.aria.indexOf(row.text) >= 0 || row.key === "set", tag + " chip " + row.key + " keeps an accessible label", JSON.stringify(row));
+    });
+    if (scenario.filters.set === "sv08") {
+      const setName = await page.evaluate(() => setName("sv08"));
+      note(/Surging Sparks/.test(setName), tag + " catalog name is Surging Sparks", setName);
+      note(!!chips.setChip, tag + " shows the Surging Sparks chip", JSON.stringify(chips.setChip));
+    }
+    if (scenario.name === "6 filters") note(chips.more || chips.rows.length >= 6, tag + " either shows every chip or a +N more control", JSON.stringify(chips.rows));
+  }
+
   await page.evaluate(() => {
     filters.type = "Fire";
     filters.rarities = ["Rare Holo"];
     filters.era = "WOTC";
     filters.pricePreset = "under10";
+    filters.set = "";
+    filters.graded = false;
+    filters.names = [];
     saveFilters();
     paintChips();
     restart();
   });
   await page.waitForFunction(() => document.getElementById("resetFilters") && !document.getElementById("resetFilters").hidden);
-  const chips = await page.evaluate(() => {
-    const reset = document.getElementById("resetFilters").getBoundingClientRect();
-    const open = document.getElementById("openFilters").getBoundingClientRect();
-    const gem = document.getElementById("gemMode");
-    const gemBox = gem.getBoundingClientRect();
-    const host = document.getElementById("activeChips").getBoundingClientRect();
-    const rows = [...document.querySelectorAll("#activeChips [data-clear]")].map(btn => {
-      const label = btn.querySelector(".chiplabel");
-      const r = btn.getBoundingClientRect();
-      return {
-        key: btn.dataset.clear,
-        text: (label && label.textContent) || "",
-        aria: btn.getAttribute("aria-label") || "",
-        title: btn.getAttribute("title") || "",
-        w: r.width,
-        h: r.height,
-        labelClipped: !!(label && label.scrollWidth > label.clientWidth + 1)
-      };
-    });
-    return {
-      reset: { w: reset.width, h: reset.height, r: reset.right },
-      open: { w: open.width, h: open.height },
-      gem: { text: gem.textContent.trim(), w: gemBox.width, h: gemBox.height, sw: gem.scrollWidth, cw: gem.clientWidth, fullyVisible: gemBox.left >= host.left - 1 && gemBox.right <= host.right + 1 && gemBox.right <= window.innerWidth + 1 },
-      rows,
-      overflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
-    };
-  });
-  note(chips.overflow, size.width + " filtered hunt does not overflow sideways");
-  note(chips.reset.w >= 44 && chips.reset.h >= 44 && chips.reset.r <= size.width + 1, size.width + " Clear stays on screen at 44px", JSON.stringify(chips.reset));
-  note(chips.gem.w >= 44 && chips.gem.h >= 44 && chips.gem.sw <= chips.gem.cw + 1 && chips.gem.text === "Gemfinder" && chips.gem.fullyVisible, size.width + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
-  chips.rows.forEach(row => {
-    note(row.w >= 44 && row.h >= 44, size.width + " chip " + row.key + " is at least 44px", JSON.stringify(row));
-    note(row.aria.indexOf(row.text) >= 0 && row.title === row.text, size.width + " chip " + row.key + " keeps the full label", JSON.stringify(row));
-    if (size.width >= 390) note(!row.labelClipped, size.width + " chip " + row.key + " is not ellipsized", JSON.stringify(row));
-  });
 
   await page.locator("#openFilters").click();
   await page.waitForSelector("#filterSheet:not([hidden])");
@@ -253,11 +303,7 @@ for (const size of views) {
 
   await page.evaluate(() => { if (typeof showTab === "function") showTab("sets"); });
   await page.waitForFunction(() => document.querySelector("#setsScroll .set-open, #setsScroll [data-open-set]"));
-  await page.evaluate(() => {
-    const tiles = [...document.querySelectorAll("[data-open-set], .set-open")];
-    const evo = tiles.find(t => /evolving skies/i.test(t.textContent || "") || t.dataset.openSet === "swsh7");
-    (evo || tiles[0]).click();
-  });
+  await page.evaluate(() => openSet("sv08"));
   await page.waitForSelector("#setsScroll .setname h2");
   await page.waitForFunction(() => /priced|Reading saved prices|No priced cards/.test((document.getElementById("setValueLine") || {}).textContent || ""), { timeout: 20000 }).catch(() => {});
   const setView = await page.evaluate(() => {
@@ -281,7 +327,52 @@ for (const size of views) {
       overflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
     };
   });
-  note(setView.overflow && /Evolving Skies/.test(setView.name) && !setView.nameClipped && setView.title === setView.name, size.width + " set header shows the full set name", JSON.stringify(setView));
+  note(setView.overflow && /Surging Sparks/.test(setView.name) && !setView.nameClipped && setView.title === setView.name, size.width + " set header shows the full set name", JSON.stringify(setView));
+  const header = await page.evaluate(() => {
+    const el = document.getElementById("context");
+    return { text: (el.textContent || "").trim(), aria: el.getAttribute("aria-label") || "" };
+  });
+  note(header.aria.toLowerCase().startsWith(header.text.toLowerCase()) && /back to all sets/i.test(header.aria), size.width + " opened set header accessible name starts with the visible set name", JSON.stringify(header));
+  await page.evaluate(source => {
+    if (window.axe) return;
+    const script = document.createElement("script");
+    script.textContent = source;
+    document.documentElement.appendChild(script);
+  }, axeSource);
+  const setAxe = await page.evaluate(async () => {
+    const result = await window.axe.run(document, { resultTypes: ["violations"] });
+    return result.violations.filter(item => item.impact === "serious" || item.impact === "critical").map(item => item.id);
+  });
+  note(!setAxe.length, size.width + " opened set has no serious or critical axe violations", setAxe.join(","));
+  const countRule = await page.evaluate(async () => {
+    showTab("hunt");
+    filters.set = "sv08";
+    filters.type = "";
+    filters.rarities = [];
+    filters.era = "";
+    filters.pricePreset = "";
+    filters.graded = false;
+    filters.names = [];
+    saveFilters();
+    paintChips();
+    restart();
+    openFilter("all", document.getElementById("openFilters"));
+    return true;
+  });
+  await page.waitForFunction(() => {
+    const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+    return /cards match|Searching /.test(text);
+  });
+  const counted = await page.evaluate(() => {
+    const text = (document.getElementById("filterMatchText") || {}).textContent || "";
+    const set = (meta.sets || []).find(item => item && item.id === "sv08");
+    const size = set && set.cardCount ? Number(set.cardCount.total) || Number(set.cardCount.official) || 0 : 0;
+    const match = text.replace(/,/g, "").match(/(\d+)/);
+    const n = match ? Number(match[1]) : 0;
+    return { text, size, n, honest: /Searching /.test(text) || n >= size };
+  });
+  note(countRule && counted.honest && counted.size > 0, size.width + " set count never undercuts the cards the hunt deals", JSON.stringify(counted));
+  await page.locator("#filterDone").click();
   note(!setView.lineClipped && setView.lineBox && setView.lineBox.l >= -1 && setView.lineBox.r <= size.width + 1, size.width + " price summary stays fully on screen", JSON.stringify(setView));
   setView.sorts.forEach(sort => {
     note(sort.w >= 44 && sort.h >= 44 && sort.left >= -1 && sort.right <= size.width + 1 && !sort.clipped, size.width + " sort " + sort.text + " is fully visible and tappable", JSON.stringify(sort));

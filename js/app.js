@@ -3653,9 +3653,90 @@ function syncChipFade(){
   const el = document.getElementById("activeChips");
   const bar = document.getElementById("chipbar");
   if (!el || !bar) return;
-  const more = el.scrollWidth > el.clientWidth + 2 && el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-  bar.classList.toggle("more", more);
-  bar.classList.toggle("before", el.scrollLeft > 2);
+  bar.classList.remove("more", "before");
+}
+function chipBoxInside(chip, host){
+  if (!chip || chip.hidden) return true;
+  const r = chip.getBoundingClientRect();
+  const h = host.getBoundingClientRect();
+  return r.width > 1 && r.height > 1
+    && r.left >= h.left - 1 && r.right <= h.right + 1
+    && r.top >= h.top - 1 && r.bottom <= h.bottom + 1
+    && r.left >= -1 && r.right <= window.innerWidth + 1;
+}
+function visibleFilterChips(host){
+  return [...host.querySelectorAll("[data-clear], span.chip.on, .chip-more")].filter(chip => !chip.hidden);
+}
+function chipLineCount(host){
+  const tops = [];
+  visibleFilterChips(host).forEach(chip => {
+    const top = Math.round(chip.getBoundingClientRect().top);
+    if (!tops.some(seen => Math.abs(seen - top) <= 4)) tops.push(top);
+  });
+  return tops.length;
+}
+function ensureMoreChip(host){
+  let more = host.querySelector(".chip-more");
+  if (more) return more;
+  more = document.createElement("button");
+  more.type = "button";
+  more.className = "chip chip-more";
+  more.onclick = () => { if (typeof openFilter === "function") openFilter("all", document.getElementById("openFilters")); };
+  host.appendChild(more);
+  return more;
+}
+function collapseChipLines(host){
+  const chips = [...host.querySelectorAll("[data-clear], span.chip.on")];
+  chips.forEach(chip => { chip.hidden = false; });
+  const old = host.querySelector(".chip-more");
+  if (old) old.remove();
+  if (chipLineCount(host) <= 2) return;
+  const more = ensureMoreChip(host);
+  let hidden = 0;
+  for (let i = chips.length - 1; i >= 0; i--) {
+    chips[i].hidden = true;
+    hidden += 1;
+    more.textContent = "+" + hidden + " more";
+    more.setAttribute("aria-label", hidden + (hidden === 1 ? " more filter" : " more filters") + ". Opens filters.");
+    more.title = more.getAttribute("aria-label");
+    if (chipLineCount(host) <= 2 && chipBoxInside(more, host)) break;
+  }
+}
+function fitChipBar(){
+  const bar = document.getElementById("chipbar");
+  const host = document.getElementById("activeChips");
+  if (!bar || !host) return;
+  const chips = [...host.querySelectorAll("[data-clear], span.chip.on")];
+  chips.forEach(chip => { chip.hidden = false; });
+  const old = host.querySelector(".chip-more");
+  if (old) old.remove();
+  bar.classList.remove("stacked", "tight");
+  host.classList.remove("wrap");
+  host.scrollLeft = 0;
+  const hint = host.querySelector(".filter-hint");
+  const overflow = host.scrollWidth > host.clientWidth + 1;
+  const hintClip = !!(hint && (hint.scrollWidth > hint.clientWidth + 1 || hint.getBoundingClientRect().right > host.getBoundingClientRect().right + 1));
+  const clipped = chips.some(chip => !chipBoxInside(chip, host));
+  if (overflow || hintClip || clipped) {
+    bar.classList.add("stacked");
+    host.classList.add("wrap");
+  }
+  const open = document.getElementById("openFilters");
+  const gem = document.getElementById("gemMode");
+  const reset = document.getElementById("resetFilters");
+  const barBox = bar.getBoundingClientRect();
+  const topClip = [open, gem, reset].some(el => {
+    if (!el || el.hidden) return false;
+    const r = el.getBoundingClientRect();
+    return r.left < barBox.left - 1 || r.right > barBox.right + 1 || el.scrollWidth > el.clientWidth + 1;
+  });
+  if (topClip) {
+    bar.classList.add("tight");
+    bar.classList.remove("stacked");
+    host.classList.add("wrap");
+  }
+  if (chips.length) collapseChipLines(host);
+  syncChipFade();
 }
 function setGemMode(on){
   const next = !!on;
@@ -3686,11 +3767,16 @@ function paintChips(){
     badge.textContent = n > 9 ? "9+" : String(n);
   }
   if (reset) reset.hidden = !n;
+  const gem = document.getElementById("gemMode");
+  if (gem) {
+    gem.classList.toggle("on", !!filters.gem);
+    gem.setAttribute("aria-pressed", filters.gem ? "true" : "false");
+    gem.onclick = () => setGemMode(!filters.gem);
+  }
   if (host) {
-    const gemBtn = `<button type="button" class="chip gem-toggle${filters.gem ? " on" : ""}" id="gemMode" aria-pressed="${filters.gem ? "true" : "false"}" title="Hand-picked eras and rarities that fly under the radar." aria-label="Gemfinder. Hand-picked eras and rarities that fly under the radar.">Gemfinder</button>`;
-    if (!n) host.innerHTML = gemBtn + `<span class="filter-hint">${filters.gem ? "Overlooked holos" : "All physical cards"}</span>`;
+    if (!n) host.innerHTML = `<span class="filter-hint">${filters.gem ? "Overlooked holos" : "All physical cards"}</span>`;
     else {
-      host.innerHTML = gemBtn + facts.map(f => {
+      host.innerHTML = facts.map(f => {
         if (f.locked) return `<span class="chip on" title="Kept by the binder you are filling">${esc(f.label)}</span>`;
         return `<button type="button" class="chip on" data-clear="${esc(f.key)}" title="${esc(f.label)}" aria-label="Clear ${esc(f.label)} filter"><span class="chiplabel">${esc(f.label)}</span><span class="xmark" aria-hidden="true">×</span></button>`;
       }).join("");
@@ -3700,12 +3786,10 @@ function paintChips(){
         saveFilters();
         restart();
         announce((fact ? fact.label : "Filter") + " cleared.");
-        const next = document.querySelector("#activeChips [data-clear]") || document.getElementById("gemMode") || document.getElementById("openFilters");
+        const next = document.querySelector("#activeChips [data-clear]:not([hidden])") || document.getElementById("gemMode") || document.getElementById("openFilters");
         if (next) next.focus();
       });
     }
-    const gem = document.getElementById("gemMode");
-    if (gem) gem.onclick = () => setGemMode(!filters.gem);
   }
   const find = document.getElementById("cardFind");
   if (find && document.activeElement !== find) find.value = (filters.names || []).length === 1 ? filters.names[0] : "";
@@ -3713,7 +3797,8 @@ function paintChips(){
   const opener = document.getElementById("openFilters");
   if (opener && sheet) opener.setAttribute("aria-expanded", sheet.hidden ? "false" : "true");
   paintGemChrome();
-  syncChipFade();
+  fitChipBar();
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(fitChipBar);
 }
 function paintContext(){
   const b = discoveryBinder();
@@ -3756,7 +3841,7 @@ function paintContext(){
   if (tab === "hunt") context.setAttribute("aria-label", "Open filters. Showing " + label);
   else if (tab === "sets" && browseMode && browseMode.name) context.setAttribute("aria-label", label + ", " + (browseMode.kind === "illustrator" ? "All illustrators" : "All Pokémon"));
   else if (tab === "sets" && browseMode) context.setAttribute("aria-label", label + ", Back to sets");
-  else if (tab === "sets" && setView) context.setAttribute("aria-label", "Back to all sets");
+  else if (tab === "sets" && setView) context.setAttribute("aria-label", label + ", back to all sets");
   else if (tab === "binders" && binderView) context.setAttribute("aria-label", label + ". Back to binders");
   else if (tab === "rips" && window.BinderRipsUI && BinderRipsUI.inPack && BinderRipsUI.inPack()) context.setAttribute("aria-label", "Rip. Back to packs");
   else context.setAttribute("aria-label", label);
@@ -9621,7 +9706,7 @@ ensureFx();
 deck.addEventListener("dragstart", e => e.preventDefault());
 let resizeTick = 0;
 window.addEventListener("resize", () => {
-  syncChipFade();
+  fitChipBar();
   alignHuntColumn();
   clearTimeout(resizeTick);
   resizeTick = setTimeout(() => {
