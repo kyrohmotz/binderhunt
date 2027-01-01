@@ -140,9 +140,7 @@
   flex:none;
   width:100%;
   min-width:0;
-  max-height:64px;
   padding:4px 12px 0;
-  overflow:hidden;
 }
 .hunt-align .goals-prompt{
   width:var(--deck-w,100%);
@@ -153,17 +151,16 @@
 .goals-prompt[hidden]{display:none !important}
 .goals-prompt-card{
   display:flex;
-  flex-wrap:nowrap;
+  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
   gap:6px;
   min-width:0;
   max-width:100%;
-  max-height:56px;
   background:var(--butter,#F3EDC8);
   border:2.5px solid var(--ink,#1F1F1E);
   border-radius:16px;
-  padding:2px 6px;
+  padding:4px 6px;
   box-shadow:3px 3px 0 var(--ink,#1F1F1E);
 }
 .goals-prompt-copy{
@@ -179,9 +176,9 @@
   display:block;
   font-family:var(--display,Sniglet,Nunito,sans-serif);
   font-size:14px;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
+  white-space:normal;
+  overflow:visible;
+  overflow-wrap:anywhere;
 }
 .goals-prompt-actions{display:flex;gap:6px;flex:none}
 .goals-prompt-go,.goals-prompt-dismiss{

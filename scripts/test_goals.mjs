@@ -2,11 +2,12 @@
 // Hunt prompt gate. Uses cached files only.
 // Run: npx -y node@22 scripts/test_goals.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -40,6 +41,9 @@ assert.match(app, /js\/goals-ui\.js/);
 assert.match(app, /css\/goals\.css/);
 assert.match(app, /scheduleGoals/);
 assert.match(app, /ensureGoals/);
+assert.match(app, /function userModalOpen/);
+assert.match(readFileSync(resolve(root, "js/daily-ui.js"), "utf8"), /userSheetOpen/);
+assert.match(readFileSync(resolve(root, "js/daily-ui.js"), "utf8"), /maybeDailyDrop/);
 assert.match(valueUi, /id="goalsHost"/);
 assert.match(valueUi, /BinderGoalsUI/);
 assert.match(welcome, /Goals\.digestLine/);
@@ -47,7 +51,8 @@ assert.match(ui, /role="progressbar"/);
 assert.match(ui, /aria-valuenow/);
 assert.match(ui, /aria-modal/);
 assert.match(ui, /Set your 2027 goals/);
-assert.match(css, /max-height:64px/);
+assert.doesNotMatch(css, /text-overflow:\s*ellipsis/);
+assert.match(css, /white-space:\s*normal/);
 assert.match(css, /prefers-reduced-motion:\s*reduce/);
 assert.match(css, /focus-visible/);
 assert.match(css, /min-height:44px/);
@@ -88,6 +93,10 @@ const cards = {
   "odd-1": { name: "Unpriced Odd", history: [{ d: "2026/12/20", v: "normal", m: 0 }] }
 };
 
+assert.equal(Goals.compactMoney(1000000), "$1M");
+assert.equal(Goals.compactMoney(1500000), "$1.5M");
+assert.equal(Goals.compactMoney(250000), "$250k");
+assert.equal(Goals.titleOf({ type: "value", target: 1000000 }), "Reach $1M in collection value");
 assert.equal(Goals.moneyText(NaN), "");
 assert.equal(Goals.moneyText(0), "");
 assert.equal(Goals.moneyText(null), "");
@@ -228,9 +237,18 @@ const removeStore = memory();
 const first = Goals.addGoal(removeStore, { type: "owned", target: 25 }, 60);
 Goals.removeGoal(removeStore, first.goal.id);
 assert.equal(Goals.read(removeStore).goals.length, 0);
+assert.equal(Goals.peekUndoNote(), "Goal removed.");
 const restored = Goals.undo(removeStore);
 assert.equal(restored.ok, true);
+assert.equal(restored.note, "Goal restored.");
 assert.equal(Goals.read(removeStore).goals.length, 1);
+const addUndoStore = memory();
+Goals.addGoal(addUndoStore, { type: "owned", target: 25 }, 61);
+assert.equal(Goals.peekUndoNote(), "Goal added.");
+const undidAdd = Goals.undo(addUndoStore);
+assert.equal(undidAdd.ok, true);
+assert.equal(undidAdd.note, "Goal removed.");
+assert.equal(Goals.read(addUndoStore).goals.length, 0);
 
 const janNoon = new Date(2027, 0, 15, 12, 0, 0);
 assert.equal(Goals.isJanuary(janNoon), true);
@@ -259,3 +277,164 @@ assert.match(line.text, /2027 goal/);
 assert.doesNotMatch(line.text, /NaN|undefined|\$0/);
 
 console.log("ok goals");
+
+const PORT = 8925;
+const vendor = "/tmp/binderhunt-playwright";
+if (!existsSync(vendor + "/node_modules/playwright-core/package.json")) {
+  mkdirSync(vendor, { recursive: true });
+  const install = spawnSync("npm", ["install", "--prefix", vendor, "playwright-core"], { stdio: "inherit" });
+  if (install.status) process.exit(install.status || 1);
+}
+if (!existsSync(vendor + "/node_modules/axe-core/axe.min.js")) {
+  const install = spawnSync("npm", ["install", "--prefix", vendor, "axe-core"], { stdio: "inherit" });
+  if (install.status) process.exit(install.status || 1);
+}
+const pwRequire = createRequire(vendor + "/node_modules/playwright-core/package.json");
+const { chromium } = pwRequire("playwright-core");
+const axeSource = readFileSync(resolve(vendor, "node_modules/axe-core/axe.min.js"), "utf8");
+const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1"], { cwd: root, stdio: "ignore" });
+const problems = [];
+function note(ok, name, extra) {
+  if (ok) console.log("ok", name);
+  else {
+    problems.push(name + (extra ? " — " + extra : ""));
+    console.log("FAIL", name, extra || "");
+  }
+}
+async function waitServer() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const res = await fetch("http://127.0.0.1:" + PORT + "/index.html", { signal: AbortSignal.timeout(500) });
+      if (res.ok) { await res.arrayBuffer(); return; }
+    } catch (e) {}
+    await sleep(100);
+  }
+  throw new Error("local server did not start");
+}
+
+const returningBoot = `(() => {
+  localStorage.setItem("bh.onboard.v1", JSON.stringify({done:true,skipped:true}));
+  localStorage.setItem("bh.filters.v3", JSON.stringify({set:"",rarities:[],era:"",type:"",names:[],min:null,max:null,pricePreset:"",graded:false}));
+  localStorage.setItem("bh.binders.v1", JSON.stringify({discoveryId:"",binders:[]}));
+  localStorage.setItem("bh.settings.v1", JSON.stringify({sound:false,haptics:false,reduce:"on",currency:"USD"}));
+  localStorage.setItem("bh.owned.v1", JSON.stringify({v:1,ids:["base1-4"],sets:{},celebrated:[],seeded:true}));
+  localStorage.setItem("binderhuntWish", JSON.stringify([{id:"base1-25",name:"Pikachu",set:"Base",setId:"base1",number:"25"}]));
+  localStorage.removeItem("bh.daily.v1");
+  localStorage.removeItem("bh.goals.v1");
+})();`;
+
+await waitServer();
+const browser = await chromium.launch({
+  executablePath: existsSync("/usr/local/bin/google-chrome") ? "/usr/local/bin/google-chrome" : undefined,
+  headless: true,
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+});
+
+try {
+  const narrow = await browser.newPage({ viewport: { width: 320, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  narrow.setDefaultTimeout(20000);
+  await narrow.addInitScript(returningBoot);
+  await narrow.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+  await narrow.waitForFunction(() => typeof showTab === "function");
+  await narrow.waitForSelector("#goalsPrompt:not([hidden]) #goalsPromptTitle", { timeout: 15000 });
+  const titleFit = await narrow.evaluate(() => {
+    const title = document.getElementById("goalsPromptTitle");
+    const skip = document.getElementById("skip");
+    const save = document.getElementById("save");
+    const deck = document.getElementById("deck");
+    const box = el => el ? el.getBoundingClientRect() : null;
+    return {
+      text: title ? title.textContent : "",
+      scrollWidth: title ? title.scrollWidth : 0,
+      clientWidth: title ? title.clientWidth : 0,
+      skip: box(skip),
+      save: box(save),
+      deck: box(deck),
+      prompt: box(document.getElementById("goalsPrompt"))
+    };
+  });
+  note(/2027 goals/.test(titleFit.text) && !/\.\.\.|…/.test(titleFit.text), "320px prompt title stays fully readable", JSON.stringify(titleFit));
+  note(titleFit.scrollWidth <= titleFit.clientWidth, "320px prompt title does not overflow", JSON.stringify(titleFit));
+  note(titleFit.skip && titleFit.save && titleFit.skip.bottom <= 701 && titleFit.save.bottom <= 701, "320px hunt actions stay on screen", JSON.stringify(titleFit));
+  await narrow.close();
+
+  const dropPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  dropPage.setDefaultTimeout(20000);
+  await dropPage.addInitScript(returningBoot);
+  await dropPage.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+  await dropPage.waitForFunction(() => typeof showTab === "function" && window.BinderGoalsUI);
+  await dropPage.evaluate(() => window.BinderGoalsUI.openPicker());
+  await dropPage.waitForSelector("#goalsSheet:not([hidden]) [data-goal-type]");
+  await dropPage.evaluate(() => { if (typeof window.maybeDailyDrop === "function") window.maybeDailyDrop(); });
+  await sleep(200);
+  const dropState = await dropPage.evaluate(() => {
+    const sheet = document.getElementById("goalsSheet");
+    const drop = document.getElementById("dropPrompt");
+    const types = [...document.querySelectorAll("#goalsSheet [data-goal-type]")];
+    return {
+      sheetOpen: !!(sheet && !sheet.hidden),
+      dropHidden: !drop || drop.hidden,
+      types: types.map(btn => {
+        const r = btn.getBoundingClientRect();
+        const style = getComputedStyle(btn);
+        return {
+          id: btn.getAttribute("data-goal-type"),
+          visible: r.width > 0 && r.height > 0 && style.visibility !== "hidden" && style.display !== "none",
+          top: r.top,
+          bottom: r.bottom
+        };
+      })
+    };
+  });
+  note(dropState.sheetOpen && dropState.dropHidden, "Daily Drop stays behind a user-opened goals picker", JSON.stringify(dropState));
+  note(dropState.types.length === 5 && dropState.types.every(row => row.visible), "all goal types stay visible while Daily Drop is deferred", JSON.stringify(dropState.types));
+  await dropPage.locator("[data-goal-type='owned']").click();
+  await dropPage.waitForSelector("[data-goal-owned='25']");
+  note(true, "a goal type stays clickable with Daily Drop unprompted");
+  await dropPage.evaluate(source => {
+    if (window.axe) return;
+    const script = document.createElement("script");
+    script.textContent = source;
+    document.head.appendChild(script);
+  }, axeSource);
+  const pickerAxe = await dropPage.evaluate(async () => {
+    const result = await window.axe.run(document.getElementById("goalsSheet"), { resultTypes: ["violations"] });
+    return result.violations.filter(item => item.impact === "serious" || item.impact === "critical").map(item => item.id);
+  });
+  note(!pickerAxe.length, "goals picker has no serious or critical axe violations", pickerAxe.join(","));
+  await dropPage.close();
+
+  for (const viewport of [
+    { width: 390, height: 844, isMobile: true, hasTouch: true, label: "390x844" },
+    { width: 1440, height: 900, isMobile: false, hasTouch: false, label: "1440x900" }
+  ]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1, isMobile: viewport.isMobile, hasTouch: viewport.hasTouch });
+    page.setDefaultTimeout(20000);
+    await page.addInitScript(returningBoot + `localStorage.setItem("bh.daily.v1", JSON.stringify({v:1,current:0,best:0,lastPlayed:"",prompted:"2099-01-01",days:{}}));`);
+    await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => typeof showTab === "function");
+    await page.evaluate(() => showTab("value"));
+    await page.waitForSelector("#goalsHost .goals-card");
+    await page.evaluate(source => {
+      if (window.axe) return;
+      const script = document.createElement("script");
+      script.textContent = source;
+      document.head.appendChild(script);
+    }, axeSource);
+    const violations = await page.evaluate(async () => {
+      const result = await window.axe.run(document, { resultTypes: ["violations"] });
+      return result.violations.filter(item => item.impact === "serious" || item.impact === "critical").map(item => item.id);
+    });
+    note(!violations.length, viewport.label + " Value goals card has no serious or critical axe violations", violations.join(","));
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  try { server.kill(); } catch (e) {}
+}
+
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log("goals browser checks passed");

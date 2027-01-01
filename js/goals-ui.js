@@ -154,8 +154,9 @@
     const add = slots > 0
       ? `<button type="button" class="go goals-add" data-goal-add>${state.goals.length ? "Add a goal" : "Set your 2027 goals"}</button>`
       : `<p class="fine">Three goals is the yearly cap. Edit or remove one to change course.</p>`;
+    const undoNote = G.peekUndoNote ? G.peekUndoNote() : "";
     const undo = G.peekUndo()
-      ? `<div class="goals-undo" role="status"><span>Goal updated.</span><button type="button" class="goals-undo-btn" data-goal-undo>Undo</button></div>`
+      ? `<div class="goals-undo" role="status"><span>${esc(undoNote || "Goal updated.")}</span><button type="button" class="goals-undo-btn" data-goal-undo>Undo</button></div>`
       : "";
     return `<section class="goals-card" aria-labelledby="goalsCardTitle">
       <p class="eyebrow">New year</p>
@@ -206,8 +207,9 @@
     });
     if (!show) { hidePrompt(); return; }
     node.hidden = false;
+    const title = window.innerWidth <= 360 ? "Your 2027 goals" : "Set your 2027 goals";
     node.innerHTML = `<div class="goals-prompt-card">
-      <p class="goals-prompt-copy"><b>Set your 2027 goals</b></p>
+      <p class="goals-prompt-copy"><b id="goalsPromptTitle">${esc(title)}</b></p>
       <div class="goals-prompt-actions">
         <button type="button" class="goals-prompt-go" id="goalsPromptGo">Set goals</button>
         <button type="button" class="goals-prompt-dismiss" id="goalsPromptDismiss">Dismiss</button>
@@ -246,6 +248,7 @@
     node.hidden = true;
     document.documentElement.classList.remove("goals-open");
     if (typeof syncInert === "function") syncInert();
+    if (typeof retryDailyDrop === "function") retryDailyDrop();
     if (restore !== false && opener && typeof opener.focus === "function") {
       try { opener.focus(); } catch (e) {}
     }
@@ -496,7 +499,7 @@
       const result = G.undo(storage());
       if (undoTimer) { clearTimeout(undoTimer); undoTimer = 0; }
       refresh();
-      if (result && result.ok) announce("Goal restored.");
+      if (result && result.ok) announce(result.note || "Goal restored.");
     };
     host.querySelectorAll("[data-goal-card]").forEach(btn => {
       btn.onclick = () => {

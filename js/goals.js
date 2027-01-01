@@ -16,10 +16,12 @@
   const OWNED_PRESETS = [25, 50, 100];
   const VALUE_PRESETS = [50, 100, 250, 500, 1000];
   const MAX_OWNED = 9999;
-  const MAX_VALUE = 1000000;
+  const MAX_VALUE = 10000000;
   const NO_PRICE = "No price yet";
 
   let undoBag = null;
+  let undoNote = "";
+  let undoKind = "";
 
   function lib(file, key) {
     const g = typeof globalThis !== "undefined" ? globalThis : {};
@@ -58,10 +60,19 @@
     return text;
   }
 
+  function compactUnit(amount, unit, suffix) {
+    const scaled = amount / unit;
+    const rounded = Math.round(scaled * 10) / 10;
+    if (!Number.isFinite(rounded) || rounded <= 0) return "";
+    const text = Math.abs(rounded - Math.round(rounded)) < 0.001 ? String(Math.round(rounded)) : String(rounded);
+    return "$" + text + suffix;
+  }
+
   function compactMoney(value) {
     const n = cents(value);
     if (n == null) return "";
-    if (n >= 10000) return "$" + Math.round(n / 1000) + "k";
+    if (n >= 1000000) return compactUnit(n, 1000000, "M");
+    if (n >= 10000) return compactUnit(n, 1000, "k");
     if (n >= 100) return "$" + Math.round(n).toLocaleString("en-US");
     if (Math.abs(n - Math.round(n)) < 0.001) return "$" + String(Math.round(n));
     return "$" + n.toFixed(2);
@@ -279,18 +290,30 @@
     return next;
   }
 
-  function rememberUndo(storage) {
+  function rememberUndo(storage, kind, note) {
     undoBag = read(storage);
+    undoKind = kind || "";
+    undoNote = note || "";
   }
 
   function takeUndo() {
     const bag = undoBag;
     undoBag = null;
+    undoNote = "";
+    undoKind = "";
     return bag;
   }
 
   function peekUndo() {
     return undoBag;
+  }
+
+  function peekUndoNote() {
+    return undoBag ? undoNote : "";
+  }
+
+  function peekUndoKind() {
+    return undoBag ? undoKind : "";
   }
 
   function newId() {
@@ -303,7 +326,7 @@
     const stamp = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
     const goal = cleanGoal(Object.assign({}, draft, { id: cleanId(draft && draft.id) || newId(), createdAt: stamp }));
     if (!goal) return { ok: false, reason: "invalid", state };
-    rememberUndo(storage);
+    rememberUndo(storage, "add", "Goal added.");
     state.goals.push(goal);
     return { ok: true, goal, state: write(storage, state) };
   }
@@ -315,7 +338,7 @@
     const current = state.goals[index];
     const goal = cleanGoal(Object.assign({}, current, draft, { id: current.id, createdAt: current.createdAt }));
     if (!goal) return { ok: false, reason: "invalid", state };
-    rememberUndo(storage);
+    rememberUndo(storage, "edit", "Goal updated.");
     state.goals[index] = goal;
     state.celebrated = state.celebrated.filter(item => item !== id);
     return { ok: true, goal, state: write(storage, state) };
@@ -325,7 +348,7 @@
     const state = read(storage);
     const next = state.goals.filter(goal => goal.id !== id);
     if (next.length === state.goals.length) return { ok: false, reason: "missing", state };
-    rememberUndo(storage);
+    rememberUndo(storage, "remove", "Goal removed.");
     state.goals = next;
     state.celebrated = state.celebrated.filter(item => item !== id);
     delete state.digestProgress[id];
@@ -333,9 +356,11 @@
   }
 
   function undo(storage) {
+    const kind = undoKind;
     const bag = takeUndo();
-    if (!bag) return { ok: false, state: read(storage) };
-    return { ok: true, state: write(storage, bag) };
+    if (!bag) return { ok: false, state: read(storage), kind: "" };
+    const note = kind === "add" ? "Goal removed." : "Goal restored.";
+    return { ok: true, state: write(storage, bag), kind, note };
   }
 
   function dismissPrompt(storage) {
@@ -856,6 +881,8 @@
     removeGoal,
     undo,
     peekUndo,
+    peekUndoNote,
+    peekUndoKind,
     dismissPrompt,
     markCelebrated,
     isJanuary,

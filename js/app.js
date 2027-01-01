@@ -3472,6 +3472,19 @@ function outsideModal(){
     return el && !el.hidden;
   });
 }
+function userModalOpen(){
+  const ids = ["pageIdeasSheet","filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","goalsSheet","compareSheet","welcomeBackSheet","onboard","showcase","menu"];
+  if (ids.some(id => {
+    const el = document.getElementById(id);
+    return el && !el.hidden;
+  })) return true;
+  return !!(profileEl && !profileEl.hidden && !wide());
+}
+function retryDailyDrop(){
+  if (typeof window.maybeDailyDrop === "function") {
+    try { window.maybeDailyDrop(); } catch (e) {}
+  }
+}
 function syncInert(){
   const shell = document.getElementById("shell");
   if (!shell) return;
@@ -3479,10 +3492,14 @@ function syncInert(){
   if (outsideModal()) {
     shell.inert = true;
     shell.querySelectorAll(":scope > .stage, :scope > .rail, :scope > .tabs").forEach(el => { el.inert = false; });
+    if (userModalOpen() && typeof window.deferDailyDrop === "function") {
+      try { window.deferDailyDrop(); } catch (e) {}
+    }
     return;
   }
   shell.inert = false;
   shell.querySelectorAll(":scope > .stage, :scope > .rail, :scope > .tabs").forEach(el => { el.inert = !!profileDialog; });
+  if (!userModalOpen()) retryDailyDrop();
 }
 function blocking(){
   const prompt = document.getElementById("dropPrompt");
