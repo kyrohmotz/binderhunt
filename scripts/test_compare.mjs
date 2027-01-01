@@ -18,7 +18,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/compare.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/compare-ui.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-49"/);
+assert.match(sw, /const VERSION = "bh-50"/);
 assert.match(sw, /"js\/compare\.js"/);
 assert.match(sw, /"js\/compare-ui\.js"/);
 assert.match(sw, /"css\/compare\.css"/);

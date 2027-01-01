@@ -696,6 +696,17 @@
 
     if (firstVisit || !prev) {
       writeSnapshot(storage, snap);
+      const Goals = lib("goals.js", "BinderGoals");
+      if (Goals && typeof Goals.rememberDigest === "function") {
+        try {
+          Goals.rememberDigest(storage, {
+            cards: opts.cards || {},
+            ownedIds: state.ownedIds,
+            wishIds: state.wishIds,
+            now: now
+          });
+        } catch (e) {}
+      }
       return { show: false, reason: "first", lines: [], quiet: "", snapshot: snap };
     }
     if (onboardBusy) {
@@ -711,7 +722,29 @@
     }
 
     const lines = digestLines(prev, state, opts.cards || {});
+    const Goals = lib("goals.js", "BinderGoals");
+    if (Goals && typeof Goals.digestLine === "function") {
+      try {
+        const goalLine = Goals.digestLine(storage, {
+          cards: opts.cards || {},
+          ownedIds: state.ownedIds,
+          wishIds: state.wishIds,
+          now: now
+        });
+        if (goalLine && lineOk(goalLine.text)) lines.push(goalLine);
+      } catch (e) {}
+    }
     writeSnapshot(storage, snap);
+    if (Goals && typeof Goals.rememberDigest === "function") {
+      try {
+        Goals.rememberDigest(storage, {
+          cards: opts.cards || {},
+          ownedIds: state.ownedIds,
+          wishIds: state.wishIds,
+          now: now
+        });
+      } catch (e) {}
+    }
     if (lines.length) {
       return { show: true, reason: "changed", lines, compact: compact(lines), quiet: "", snapshot: snap, wishTotal: state.wishTotal };
     }
