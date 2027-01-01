@@ -3664,6 +3664,23 @@ function chipBoxInside(chip, host){
     && r.top >= h.top - 1 && r.bottom <= h.bottom + 1
     && r.left >= -1 && r.right <= window.innerWidth + 1;
 }
+function chipCrushed(chip, host){
+  if (!chip || chip.hidden) return false;
+  if (!chipBoxInside(chip, host)) return true;
+  const r = chip.getBoundingClientRect();
+  const mark = chip.querySelector(".xmark");
+  if (mark) {
+    const xr = mark.getBoundingClientRect();
+    if (xr.width < 4 || xr.height < 4 || xr.left < r.left - 1 || xr.right > r.right + 1) return true;
+  }
+  if (chip.scrollWidth > chip.clientWidth + 1) return true;
+  const label = chip.querySelector(".chiplabel");
+  if (label && label.scrollWidth > label.clientWidth + 1) {
+    const room = Math.min(148, host.getBoundingClientRect().width);
+    if (r.width + 1 < room) return true;
+  }
+  return false;
+}
 function visibleFilterChips(host){
   return [...host.querySelectorAll("[data-clear], span.chip.on, .chip-more")].filter(chip => !chip.hidden);
 }
@@ -3716,7 +3733,7 @@ function fitChipBar(){
   const hint = host.querySelector(".filter-hint");
   const overflow = host.scrollWidth > host.clientWidth + 1;
   const hintClip = !!(hint && (hint.scrollWidth > hint.clientWidth + 1 || hint.getBoundingClientRect().right > host.getBoundingClientRect().right + 1));
-  const clipped = chips.some(chip => !chipBoxInside(chip, host));
+  const clipped = chips.some(chip => chipCrushed(chip, host));
   if (overflow || hintClip || clipped) {
     bar.classList.add("stacked");
     host.classList.add("wrap");

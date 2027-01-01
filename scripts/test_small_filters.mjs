@@ -188,7 +188,9 @@ for (const size of views) {
           w: r.width,
           h: r.height,
           chipInside: inside(r, hostBox) && r.left >= -1 && r.right <= window.innerWidth + 1 && r.top >= -1 && r.bottom <= window.innerHeight + 1,
-          xInside: !xr || (xr.width > 4 && xr.height > 4 && inside(xr, r) && inside(xr, hostBox) && xr.right <= window.innerWidth + 1)
+          xInside: !xr || (xr.width > 4 && xr.height > 4 && inside(xr, r) && inside(xr, hostBox) && xr.right <= window.innerWidth + 1),
+          crushed: r.width + 1 < Math.min(148, hostBox.width) && !!(label && label.scrollWidth > label.clientWidth + 1),
+          top: Math.round(r.top)
         };
       });
       const gemBox = box(gem);
@@ -201,7 +203,9 @@ for (const size of views) {
         rows,
         setChip: rows.find(row => row.key === "set") || null,
         more: !!host.querySelector(".chip-more"),
-        lines: [...new Set(rows.map(row => Math.round(row.h && 0)))],
+        lines: [...new Set(rows.map(row => row.top))].length,
+        hostW: hostBox.width,
+        barW: barBox.width,
         overflowX: getComputedStyle(host).overflowX,
         scroll: host.scrollWidth > host.clientWidth + 1,
         overflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
@@ -214,16 +218,21 @@ for (const size of views) {
     note(chips.open.w >= 44 && chips.open.h >= 44 && !chips.open.clip, tag + " Filters stays fully labeled", JSON.stringify(chips.open));
     note(chips.gem.w >= 44 && chips.gem.h >= 44 && chips.gem.text === "Gemfinder" && chips.gem.fullyVisible, tag + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
     note(chips.rows.length > 0, tag + " shows active chips", JSON.stringify(chips.rows));
+    note(chips.lines <= 2, tag + " chips stay within two lines", JSON.stringify({ lines: chips.lines, rows: chips.rows }));
     chips.rows.forEach(row => {
       note(row.w >= 44 && row.h >= 44, tag + " chip " + row.key + " is at least 44px", JSON.stringify(row));
       note(row.chipInside && row.xInside, tag + " chip " + row.key + " and its × are fully inside the chip row and viewport", JSON.stringify(row));
+      note(!row.crushed, tag + " chip " + row.key + " is not squeezed into a leftover sliver", JSON.stringify(row));
+      if (row.key === "type") note(row.w >= 74, tag + " Fire chip keeps its full width and ×", JSON.stringify(row));
       if (row.key !== "more") note(row.aria.indexOf(row.text) >= 0 || row.key === "set", tag + " chip " + row.key + " keeps an accessible label", JSON.stringify(row));
     });
     if (scenario.filters.set === "sv08") {
       const setName = await page.evaluate(() => setName("sv08"));
       note(/Surging Sparks/.test(setName), tag + " catalog name is Surging Sparks", setName);
       note(!!chips.setChip, tag + " shows the Surging Sparks chip", JSON.stringify(chips.setChip));
+      note(chips.setChip && chips.setChip.w >= 140, tag + " Surging Sparks chip stays wide enough for its ×", JSON.stringify(chips.setChip));
     }
+    if (size.width < 800) note(chips.hostW >= chips.barW - 28, tag + " active chips use the full filter row", JSON.stringify({ hostW: chips.hostW, barW: chips.barW }));
     if (scenario.name === "6 filters") note(chips.more || chips.rows.length >= 6, tag + " either shows every chip or a +N more control", JSON.stringify(chips.rows));
   }
 

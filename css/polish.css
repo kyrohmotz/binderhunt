@@ -174,7 +174,7 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 .active-scroll.wrap{flex-wrap:wrap;align-items:center;row-gap:6px}
 .filter-hint{color:var(--ink-2);font-size:13px;font-weight:700;white-space:nowrap;flex:0 0 auto}
 .chipbar.stacked .filter-hint{flex:1 1 100%;white-space:normal;line-height:1.3}
-#activeChips .chip{flex:0 0 auto;display:inline-flex;align-items:center;min-width:44px;min-height:44px;max-width:min(148px,100%);padding-right:10px;overflow:hidden}
+#activeChips .chip{flex:0 0 auto;display:inline-flex;align-items:center;min-width:44px;min-height:44px;max-width:148px;padding-right:10px;overflow:hidden}
 #activeChips .chip[hidden],#activeChips .chip-more[hidden]{display:none !important}
 #activeChips .chip-more{max-width:none;padding-right:12px}
 #activeChips .chiplabel{min-width:0;overflow:hidden;text-overflow:ellipsis}
