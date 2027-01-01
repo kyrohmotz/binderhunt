@@ -14407,13 +14407,23 @@
     },
     "2027-01-02": {
       "id": "sv10.5b-129",
-      "price": 35.56,
+      "price": 35.25,
       "variant": "holofoil",
       "printing": "Holofoil",
       "alts": 1,
       "source": "tcgplayer",
       "eur": 27.98,
-      "at": "2026-12-31T15:59:15Z"
+      "at": "2027-01-01T16:22:41Z"
+    },
+    "2027-01-03": {
+      "id": "dp1-9",
+      "price": 17.98,
+      "variant": "holofoil",
+      "printing": "Holofoil",
+      "alts": 2,
+      "source": "tcgplayer",
+      "eur": 5.18,
+      "at": "2027-01-01T16:22:41Z"
     }
   }
 }
