@@ -212,7 +212,7 @@
       <p class="goals-prompt-copy"><b id="goalsPromptTitle">${esc(title)}</b></p>
       <div class="goals-prompt-actions">
         <button type="button" class="goals-prompt-go" id="goalsPromptGo">Set goals</button>
-        <button type="button" class="goals-prompt-dismiss" id="goalsPromptDismiss">Dismiss</button>
+        <button type="button" class="goals-prompt-dismiss" id="goalsPromptDismiss" aria-label="Dismiss 2027 goals prompt">×</button>
       </div>
     </div>`;
     const go = document.getElementById("goalsPromptGo");

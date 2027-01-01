@@ -29,7 +29,7 @@ const css = readFileSync(resolve(root, "css/goals.css"), "utf8");
 const valueUi = readFileSync(resolve(root, "js/value-ui.js"), "utf8");
 const welcome = readFileSync(resolve(root, "js/welcome-back.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-50"/);
+assert.match(sw, /const VERSION = "bh-51"/);
 for (const file of ["js/goals.js", "js/goals-ui.js", "css/goals.css"]) {
   assert.match(sw, new RegExp(file.replace(/[.]/g, "\\.")), file);
 }
@@ -357,6 +357,46 @@ try {
   note(titleFit.scrollWidth <= titleFit.clientWidth, "320px prompt title does not overflow", JSON.stringify(titleFit));
   note(titleFit.skip && titleFit.save && titleFit.skip.bottom <= 701 && titleFit.save.bottom <= 701, "320px hunt actions stay on screen", JSON.stringify(titleFit));
   await narrow.close();
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  phone.setDefaultTimeout(20000);
+  await phone.addInitScript(returningBoot);
+  await phone.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "domcontentloaded" });
+  await phone.waitForSelector("#goalsPrompt:not([hidden]) #goalsPromptTitle", { timeout: 15000 });
+  const phoneFit = await phone.evaluate(() => {
+    const card = document.querySelector("#goalsPrompt .goals-prompt-card");
+    const title = document.getElementById("goalsPromptTitle");
+    const go = document.getElementById("goalsPromptGo");
+    const dismiss = document.getElementById("goalsPromptDismiss");
+    const filters = document.getElementById("openFilters");
+    const box = el => el.getBoundingClientRect();
+    const cardBox = box(card);
+    const titleBox = box(title);
+    const goBox = box(go);
+    const dismissBox = box(dismiss);
+    const filterBox = box(filters);
+    const style = getComputedStyle(card);
+    return {
+      card: { left: cardBox.left, right: cardBox.right, height: cardBox.height },
+      titleInset: titleBox.left - cardBox.left,
+      rightInset: cardBox.right - dismissBox.right,
+      gap: dismissBox.left - goBox.right,
+      goH: goBox.height,
+      dismissW: dismissBox.width,
+      dismissH: dismissBox.height,
+      dismissLabel: dismiss.getAttribute("aria-label") || "",
+      filterLeft: filterBox.left,
+      pad: style.padding,
+      vw: window.innerWidth
+    };
+  });
+  note(phoneFit.card.left >= 11 && phoneFit.card.right <= phoneFit.vw - 11, "390px prompt card stays inset from the screen edges", JSON.stringify(phoneFit));
+  note(Math.abs(phoneFit.card.left - phoneFit.filterLeft) <= 2, "390px prompt lines up with the filter row", JSON.stringify(phoneFit));
+  note(phoneFit.titleInset >= 12 && phoneFit.rightInset >= 10, "390px prompt keeps inner padding around the title and dismiss", JSON.stringify(phoneFit));
+  note(phoneFit.gap >= 8, "390px prompt buttons keep at least 8px between them", JSON.stringify(phoneFit));
+  note(phoneFit.card.height <= 72, "390px prompt stays compact", JSON.stringify(phoneFit));
+  note(phoneFit.goH >= 44 && phoneFit.dismissW >= 44 && phoneFit.dismissH >= 44 && /Dismiss/.test(phoneFit.dismissLabel), "390px prompt buttons keep 44px tap targets", JSON.stringify(phoneFit));
+  await phone.close();
 
   const dropPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   dropPage.setDefaultTimeout(20000);

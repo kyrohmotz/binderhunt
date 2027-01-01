@@ -121,7 +121,7 @@
   font-weight:700;
   box-shadow:2px 2px 0 var(--ink,#1F1F1E);
 }
-.goals-add,.goals-prompt-go,.goals-budget{background:var(--butter,#F3EDC8);margin-top:10px}
+.goals-add,.goals-budget{background:var(--butter,#F3EDC8);margin-top:10px}
 .goals-budget{margin-top:8px}
 .goals-undo{
   display:flex;
@@ -140,13 +140,13 @@
   flex:none;
   width:100%;
   min-width:0;
-  padding:4px 12px 0;
+  padding:8px 12px 0;
 }
 .hunt-align .goals-prompt{
-  width:var(--deck-w,100%);
+  width:100%;
   max-width:100%;
-  padding-left:0;
-  padding-right:0;
+  padding-left:12px;
+  padding-right:12px;
 }
 .goals-prompt[hidden]{display:none !important}
 .goals-prompt-card{
@@ -154,19 +154,20 @@
   flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
-  gap:6px;
+  gap:8px;
   min-width:0;
   max-width:100%;
+  max-height:72px;
   background:var(--butter,#F3EDC8);
   border:2.5px solid var(--ink,#1F1F1E);
   border-radius:16px;
-  padding:4px 6px;
+  padding:10px 14px;
   box-shadow:3px 3px 0 var(--ink,#1F1F1E);
 }
 .goals-prompt-copy{
   margin:0;
   min-width:0;
-  flex:1 1 auto;
+  flex:1 1 120px;
   font-family:Nunito,sans-serif;
   font-weight:700;
   line-height:1.2;
@@ -175,15 +176,42 @@
 .goals-prompt-copy b{
   display:block;
   font-family:var(--display,Sniglet,Nunito,sans-serif);
-  font-size:14px;
+  font-size:15px;
   white-space:normal;
   overflow:visible;
   overflow-wrap:anywhere;
 }
-.goals-prompt-actions{display:flex;gap:6px;flex:none}
-.goals-prompt-go,.goals-prompt-dismiss{
-  padding:0 10px;
-  font-size:13px;
+.goals-prompt-actions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:none;
+}
+.goals-prompt-go{
+  min-height:44px;
+  min-width:44px;
+  padding:0 12px;
+  border:2.5px solid var(--ink,#1F1F1E);
+  border-radius:999px;
+  background:#fff;
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:600;
+  box-shadow:2px 2px 0 var(--ink,#1F1F1E);
+}
+.goals-prompt-dismiss{
+  min-height:44px;
+  min-width:44px;
+  width:44px;
+  padding:0;
+  border:0;
+  border-radius:14px;
+  background:transparent;
+  box-shadow:none;
+  font-family:var(--display,Sniglet,Nunito,sans-serif);
+  font-weight:700;
+  font-size:22px;
+  line-height:1;
+  color:var(--ink,#1F1F1E);
 }
 
 .goals-sheet{position:fixed;inset:0;z-index:56}
@@ -265,7 +293,18 @@
     border-bottom:2.5px solid var(--ink,#1F1F1E);
     border-radius:22px;
   }
-  .goals-prompt{padding-left:0;padding-right:0}
+  .hunt-align .goals-prompt{
+    width:var(--deck-w,100%);
+    padding-left:0;
+    padding-right:0;
+  }
+}
+
+@media (max-width:360px){
+  .goals-prompt-card{
+    max-height:none;
+    padding:10px 12px;
+  }
 }
 
 @media (prefers-reduced-motion:no-preference){
