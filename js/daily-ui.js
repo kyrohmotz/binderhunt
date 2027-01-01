@@ -648,8 +648,27 @@
     return !!(onboard && !onboard.hidden);
   }
 
+  function userSheetOpen() {
+    if (typeof userModalOpen === "function") {
+      try { if (userModalOpen()) return true; } catch (e) {}
+    }
+    return ["goalsSheet","filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","pageIdeasSheet","compareSheet","welcomeBackSheet","onboard","showcase","menu"].some(id => {
+      const el = document.getElementById(id);
+      return el && !el.hidden;
+    });
+  }
+
+  function deferDailyDrop() {
+    const prompt = document.getElementById("dropPrompt");
+    if (!prompt || prompt.hidden) return;
+    prompt.hidden = true;
+    setShellQuiet(false);
+    if (typeof syncActs === "function") syncActs();
+  }
+
   function maybePrompt() {
     if (firstVisitPending()) return;
+    if (userSheetOpen()) return;
     if (new URLSearchParams(location.search).get("card")) return;
     const prompt = document.getElementById("dropPrompt");
     if (!prompt || !prompt.hidden) return;
@@ -670,6 +689,8 @@
   }
 
   window.renderDaily = renderDaily;
+  window.maybeDailyDrop = maybePrompt;
+  window.deferDailyDrop = deferDailyDrop;
   window.paintDailyBadge = paintDailyBadge;
   window.dailySideModel = function () {
     const iso = todayISO();

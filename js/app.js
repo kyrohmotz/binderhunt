@@ -340,6 +340,24 @@ function ensureMilestones(){
   }
   return milestonesReady.catch(err => { milestonesReady = null; throw err; });
 }
+let goalsReady = null;
+function ensureGoals(){
+  if (window.BinderGoalsUI) return Promise.resolve(window.BinderGoalsUI);
+  if (!goalsReady) {
+    goalsReady = loadStyle("css/goals.css")
+      .then(() => loadScript("js/budget.js"))
+      .then(() => loadScript("js/chase.js"))
+      .then(() => loadScript("js/goals.js"))
+      .then(() => loadScript("js/goals-ui.js"))
+      .then(() => window.BinderGoalsUI);
+  }
+  return goalsReady.catch(err => { goalsReady = null; throw err; });
+}
+function scheduleGoals(){
+  const run = () => { ensureGoals().then(ui => { if (ui && typeof ui.paintPrompt === "function") ui.paintPrompt(); }).catch(() => {}); };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2800 });
+  else setTimeout(run, 1200);
+}
 function noteMilestones(){
   const run = () => {
     const ui = window.BinderMilestonesUI;
@@ -3449,10 +3467,23 @@ function markProfile(dialog){
   }
 }
 function outsideModal(){
-  return ["pageIdeasSheet","filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","onboard","dropPrompt","showcase"].some(id => {
+  return ["pageIdeasSheet","filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","goalsSheet","onboard","dropPrompt","showcase"].some(id => {
     const el = document.getElementById(id);
     return el && !el.hidden;
   });
+}
+function userModalOpen(){
+  const ids = ["pageIdeasSheet","filterSheet","settingsSheet","binderSheet","fillSheet","budgetSheet","importSheet","tradeSheet","wrappedSheet","goalsSheet","compareSheet","welcomeBackSheet","onboard","showcase","menu"];
+  if (ids.some(id => {
+    const el = document.getElementById(id);
+    return el && !el.hidden;
+  })) return true;
+  return !!(profileEl && !profileEl.hidden && !wide());
+}
+function retryDailyDrop(){
+  if (typeof window.maybeDailyDrop === "function") {
+    try { window.maybeDailyDrop(); } catch (e) {}
+  }
 }
 function syncInert(){
   const shell = document.getElementById("shell");
@@ -3461,10 +3492,14 @@ function syncInert(){
   if (outsideModal()) {
     shell.inert = true;
     shell.querySelectorAll(":scope > .stage, :scope > .rail, :scope > .tabs").forEach(el => { el.inert = false; });
+    if (userModalOpen() && typeof window.deferDailyDrop === "function") {
+      try { window.deferDailyDrop(); } catch (e) {}
+    }
     return;
   }
   shell.inert = false;
   shell.querySelectorAll(":scope > .stage, :scope > .rail, :scope > .tabs").forEach(el => { el.inert = !!profileDialog; });
+  if (!userModalOpen()) retryDailyDrop();
 }
 function blocking(){
   const prompt = document.getElementById("dropPrompt");
@@ -3478,7 +3513,8 @@ function blocking(){
   const wrapped = document.getElementById("wrappedSheet");
   const ideas = document.getElementById("pageIdeasSheet");
   const compare = document.getElementById("compareSheet");
-  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || (ideas && !ideas.hidden) || (compare && !compare.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
+  const goals = document.getElementById("goalsSheet");
+  return !document.getElementById("filterSheet").hidden || !document.getElementById("settingsSheet").hidden || !document.getElementById("binderSheet").hidden || !document.getElementById("fillSheet").hidden || (budget && !budget.hidden) || (importing && !importing.hidden) || (trade && !trade.hidden) || (wrapped && !wrapped.hidden) || (ideas && !ideas.hidden) || (compare && !compare.hidden) || (goals && !goals.hidden) || !document.getElementById("menu").hidden || !document.getElementById("onboard").hidden || (prompt && !prompt.hidden) || (showcase && !showcase.hidden) || (daily && !daily.hidden) || (value && !value.hidden) || (rips && !rips.hidden) || (!profileEl.hidden && !wide());
 }
 function keepSwipeFocus(trigger){
   const box = document.getElementById("hapticSwitch");
@@ -4165,6 +4201,7 @@ function ensureWelcomeBack(){
     welcomeBackAssets = loadStyle("css/welcome-back.css")
       .then(() => loadScript("js/price-watch.js"))
       .then(() => ensureSecondLookCore())
+      .then(() => loadScript("js/goals.js"))
       .then(() => loadScript("js/welcome-back.js"))
       .then(() => loadScript("js/welcome-back-ui.js"))
       .then(() => window.BinderWelcomeBackUI);
@@ -4394,7 +4431,8 @@ function ensureValueView(){
   host.innerHTML = `<p class="value-wait" role="status">Adding up cached prices…</p>`;
   if (!valueAssets) valueAssets = Promise.all([
     loadScript("js/value.js").then(() => loadScript("js/value-ui.js")),
-    ensureMilestones()
+    ensureMilestones(),
+    ensureGoals()
   ]);
   valueAssets.then(() => {
     if (tab === "value" && window.BinderValueUI) window.BinderValueUI.open(host);
@@ -4467,7 +4505,11 @@ function showTab(name){
   if (name === "rips") ensureRipsView();
   paintContext(); paintDiscovery();
   if (typeof window.paintDailyBadge === "function") window.paintDailyBadge();
-  if (name === "hunt") renderDeck();
+  if (name === "hunt") {
+    renderDeck();
+    if (window.BinderGoalsUI && typeof BinderGoalsUI.paintPrompt === "function") BinderGoalsUI.paintPrompt();
+  }
+  if (name === "value" && window.BinderGoalsUI && typeof BinderGoalsUI.refresh === "function") BinderGoalsUI.refresh();
 }
 
 function openSheet(id, anchor){
@@ -9494,6 +9536,7 @@ document.addEventListener("keydown", e => {
     const showcase = document.getElementById("showcase");
     if (showcase && !showcase.hidden) { closeShowcase(); return; }
     if (window.BinderCompareUI && BinderCompareUI.isOpen && BinderCompareUI.isOpen()) { BinderCompareUI.close(); return; }
+    if (window.BinderGoalsUI && BinderGoalsUI.isOpen && BinderGoalsUI.isOpen()) { BinderGoalsUI.closeSheet(); return; }
     if (menu && !menu.hidden) { closeMenu(); return; }
     const onboardLayer = document.getElementById("onboard");
     if (onboardLayer && !onboardLayer.hidden) { skipOnboard(); return; }
@@ -9700,6 +9743,7 @@ paintDiscovery();
 scheduleScrydex();
 scheduleSecondLook();
 scheduleWelcomeBack();
+scheduleGoals();
 scheduleCompare();
 loadMeta().then(() => {
   settleStoredFilters();
