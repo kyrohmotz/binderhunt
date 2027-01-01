@@ -21,7 +21,7 @@ const app = readFileSync(resolve(root, "js/app.js"), "utf8");
 const core = readFileSync(resolve(root, "js/mostwanted.js"), "utf8");
 const ui = readFileSync(resolve(root, "js/mostwanted-ui.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-51"/);
+assert.match(sw, /const VERSION = "bh-52"/);
 assert.match(sw, /"js\/mostwanted\.js"/);
 assert.match(sw, /"js\/mostwanted-ui\.js"/);
 assert.match(sw, /"css\/mostwanted\.css"/);

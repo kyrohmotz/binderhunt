@@ -3692,7 +3692,7 @@ function paintChips(){
     else {
       host.innerHTML = gemBtn + facts.map(f => {
         if (f.locked) return `<span class="chip on" title="Kept by the binder you are filling">${esc(f.label)}</span>`;
-        return `<button type="button" class="chip on" data-clear="${esc(f.key)}" aria-label="Clear ${esc(f.label)} filter"><span class="chiplabel">${esc(f.label)}</span><span class="xmark" aria-hidden="true">×</span></button>`;
+        return `<button type="button" class="chip on" data-clear="${esc(f.key)}" title="${esc(f.label)}" aria-label="Clear ${esc(f.label)} filter"><span class="chiplabel">${esc(f.label)}</span><span class="xmark" aria-hidden="true">×</span></button>`;
       }).join("");
       host.querySelectorAll("[data-clear]").forEach(btn => btn.onclick = () => {
         const fact = filterFacts().find(f => f.key === btn.dataset.clear);
@@ -3752,6 +3752,7 @@ function paintContext(){
   else if (filters.graded) label = "Graded only";
   const context = document.getElementById("context");
   context.textContent = label;
+  context.title = label;
   if (tab === "hunt") context.setAttribute("aria-label", "Open filters. Showing " + label);
   else if (tab === "sets" && browseMode && browseMode.name) context.setAttribute("aria-label", label + ", " + (browseMode.kind === "illustrator" ? "All illustrators" : "All Pokémon"));
   else if (tab === "sets" && browseMode) context.setAttribute("aria-label", label + ", Back to sets");
@@ -5535,7 +5536,7 @@ function renderSetPage(root){
   const market = pagesOn ? setMarketModel(s) : null;
   const marketHtml = market ? setSummaryHtml(s, market) : "";
   root.innerHTML = `<div class="setpage"><div class="sethead"><button class="chip" id="backSets" type="button" aria-label="All sets">←</button>
-    ${logo}<div class="setname"><h2>${esc(s.name)}</h2><p class="fine">${esc([s.release, eraOf(s.id), total ? total + " cards" : ""].filter(Boolean).join(" · "))}</p></div></div>
+    ${logo}<div class="setname"><h2 title="${esc(s.name)}">${esc(s.name)}</h2><p class="fine">${esc([s.release, eraOf(s.id), total ? total + " cards" : ""].filter(Boolean).join(" · "))}</p></div></div>
     <div class="setstats">
       <div class="setmeter"><p class="fine" id="setProgress">${esc(progressLine)}</p><div class="bar" aria-hidden="true"><span style="width:${total ? pct : 0}%"></span></div>${knownBar}</div>
       <div class="setactions" role="group" aria-label="Set view">

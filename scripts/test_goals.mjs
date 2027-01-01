@@ -29,7 +29,7 @@ const css = readFileSync(resolve(root, "css/goals.css"), "utf8");
 const valueUi = readFileSync(resolve(root, "js/value-ui.js"), "utf8");
 const welcome = readFileSync(resolve(root, "js/welcome-back.js"), "utf8");
 
-assert.match(sw, /const VERSION = "bh-51"/);
+assert.match(sw, /const VERSION = "bh-52"/);
 for (const file of ["js/goals.js", "js/goals-ui.js", "css/goals.css"]) {
   assert.match(sw, new RegExp(file.replace(/[.]/g, "\\.")), file);
 }

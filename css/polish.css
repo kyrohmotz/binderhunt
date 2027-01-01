@@ -153,6 +153,7 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 /* Filters and Clear stay in their own columns. The chips live in the middle
    track, which clips and scrolls. A chip's × never sits under either button. */
 .chipbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:6px;padding:8px 12px 0;min-width:0;max-width:100%;width:100%}
+#openFilters,#resetFilters{min-width:44px;min-height:44px}
 .chipbar::before,.chipbar::after{display:none}
 .context{min-height:44px}
 #openFilters,#resetFilters{display:inline-flex;align-items:center;justify-content:center}
@@ -163,8 +164,8 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 .filter-count[hidden]{display:none}
 .active-scroll{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 2px 4px}
 .active-scroll::-webkit-scrollbar{display:none}
-.filter-hint{color:var(--ink-2);font-size:13px;font-weight:700;white-space:nowrap}
-#activeChips .chip{flex:0 0 auto;display:inline-flex;align-items:center;min-width:0;max-width:min(148px,100%);padding-right:10px;overflow:hidden}
+.filter-hint{color:var(--ink-2);font-size:13px;font-weight:700;white-space:nowrap;flex:0 0 auto}
+#activeChips .chip{flex:0 0 auto;display:inline-flex;align-items:center;min-width:44px;min-height:44px;max-width:148px;padding-right:10px;overflow:hidden}
 .chipbar.more .active-scroll{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
 .chipbar.before .active-scroll{-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px);mask-image:linear-gradient(90deg,transparent,#000 16px)}
 .chipbar.before.more .active-scroll{-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}
@@ -189,6 +190,33 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 #deck .empty-state p{margin:0}
 #deck .empty-state .huntpicks{margin:4px 0 0}
 #deck .empty-state .chip{max-width:none;white-space:normal;text-align:center;height:auto;min-height:44px;padding:8px 12px}
+@media (max-width:380px){
+  .chipbar{padding-left:8px;padding-right:8px;row-gap:4px}
+  #activeChips:has(.filter-hint){
+    flex-wrap:wrap;
+    overflow-x:hidden;
+    overflow-y:visible;
+    align-items:center;
+    row-gap:2px;
+  }
+  .filter-hint{
+    flex:1 1 100%;
+    white-space:normal;
+    line-height:1.3;
+    padding:0 2px 2px;
+  }
+  .chipbar:has(#resetFilters:not([hidden])){
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:
+      "open reset"
+      "chips chips";
+    row-gap:6px;
+  }
+  .chipbar:has(#resetFilters:not([hidden])) #openFilters{grid-area:open;justify-self:start}
+  .chipbar:has(#resetFilters:not([hidden])) #resetFilters{grid-area:reset}
+  .chipbar:has(#resetFilters:not([hidden])) #activeChips{grid-area:chips;width:100%}
+  #setsScroll .setname h2{font-size:20px}
+}
 @media (min-width:1024px){
   .hunt-align .chipbar{padding-left:0;padding-right:0}
   #viewSets .set-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -245,7 +273,7 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 #setsScroll .sethead #backSets{flex:none;width:44px;min-width:44px;padding:0;justify-content:center;font-size:18px}
 #setsScroll .sethead .setlogo{flex:none;height:40px;width:auto;max-width:96px;object-fit:contain}
 #setsScroll .setname{min-width:0;flex:1}
-#setsScroll .setname h2{margin:0;font-size:22px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#setsScroll .setname h2{margin:0;font-size:22px;line-height:1.1;white-space:normal;overflow:visible;overflow-wrap:anywhere}
 #setsScroll .setstats{display:flex;align-items:center;gap:10px}
 #setsScroll .setmeter{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 #setsScroll .setmeter .bar{margin:0}
@@ -264,6 +292,7 @@ html.reduce .cover-peek img,html.reduce .cover-peek i{transition:none}
 #setsScroll .setflip .owned-mark{position:absolute;left:5px;top:5px;width:18px;height:18px;border-radius:999px;border:1.5px solid var(--ink);background:#ABB28D;box-shadow:0 1px 2px rgba(0,0,0,.4)}
 #setsScroll .setflip .owned-mark::after{content:"";position:absolute;left:4px;top:3px;width:7px;height:4px;border-left:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg)}
 #setsScroll .setflip .pager{margin-top:6px}
+#setsScroll .setflip .pager .chip{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding-left:0;padding-right:0}
 #setsScroll .setstats .go{max-width:none;overflow:visible;padding:0 14px;color:var(--ink)}
 @media (max-width:420px){
   #setsScroll .setstats .go{font-size:14px;padding:0 12px}
