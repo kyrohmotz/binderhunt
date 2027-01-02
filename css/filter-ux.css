@@ -95,3 +95,5 @@
 #activeChips .chip:focus-visible{outline-offset:-4px}
 
 #deck .empty-state .chip{min-height:44px;min-width:44px}
+#filterMatch, #filterMatchText, #filterMatchBusy{overflow-wrap:anywhere;white-space:normal}
+.preset-row .chip{min-height:44px;min-width:44px}

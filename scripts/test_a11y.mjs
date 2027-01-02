@@ -10,8 +10,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sw = readFileSync(resolve(root, "sw.js"), "utf8");
-if (!/const VERSION = "bh-51"/.test(sw)) {
-  console.error("service worker VERSION is not bh-51");
+if (!/const VERSION = "bh-52"/.test(sw)) {
+  console.error("service worker VERSION is not bh-52");
   process.exit(1);
 }
 
@@ -102,6 +102,7 @@ async function axe(page) {
 const steps = [
   ["hunt", "() => {}", "() => !!document.querySelector('#deck .card img, #deck .empty-state, #deck .ph')"],
   ["sets", "() => showTab('sets')", "() => !!document.querySelector('#modeSets')"],
+  ["opened-set", "() => openSet('sv08')", "() => !!document.querySelector('#setsScroll .setname h2') && /back to all sets/i.test(document.getElementById('context').getAttribute('aria-label') || '')"],
   ["pokemon", "() => openBrowse('pokemon', '')", "() => !!document.getElementById('browseFind')"],
   ["pokemon-chase", "() => openBrowse('pokemon', 'Pikachu')", "() => !!document.getElementById('browseTitle') && !!document.getElementById('chaseSort')"],
   ["illustrators", "() => openBrowse('illustrator', '')", "() => !!document.getElementById('browseFind')"],

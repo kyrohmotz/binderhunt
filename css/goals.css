@@ -306,6 +306,15 @@
     padding:10px 12px;
   }
 }
+@media (max-height:759px){
+  .goals-prompt{padding-top:4px}
+  .goals-prompt-card{
+    max-height:none;
+    padding:4px 8px 4px 12px;
+    gap:6px;
+  }
+  .goals-prompt-copy b{font-size:14px}
+}
 
 @media (prefers-reduced-motion:no-preference){
   html:not(.reduce) .goals-item.celebrate{animation:goalsPop .45s ease}
