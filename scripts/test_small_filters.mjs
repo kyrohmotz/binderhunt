@@ -253,7 +253,7 @@ for (const size of views) {
     note(chips.overflowX !== "auto" && chips.overflowX !== "scroll" && !chips.scroll, tag + " chips do not use sideways scroll", JSON.stringify({ overflowX: chips.overflowX, scroll: chips.scroll }));
     note(chips.reset.w >= 44 && chips.reset.h >= 44 && chips.reset.r <= size.width + 1 && !chips.reset.clip, tag + " Clear stays on screen at 44px", JSON.stringify(chips.reset));
     note(chips.open.w >= 44 && chips.open.h >= 44 && !chips.open.clip, tag + " Filters stays fully labeled", JSON.stringify(chips.open));
-    note(chips.gem.w >= 44 && chips.gem.h >= 44 && (chips.gem.text === "Gemfinder" || chips.gem.text === "Gems") && /Gemfinder/.test(chips.gem.aria) && chips.gem.fullyVisible, tag + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
+    note(chips.gem.w >= 44 && chips.gem.h >= 44 && (chips.gem.text === "Gemfinder" || chips.gem.text === "Gems") && (!chips.gem.aria || chips.gem.aria === chips.gem.text || chips.gem.aria.indexOf(chips.gem.text) === 0) && chips.gem.fullyVisible, tag + " Gemfinder chip stays fully labeled", JSON.stringify(chips.gem));
     note(Math.abs(chips.openTop - chips.gemTop) <= 2 && Math.abs(chips.openTop - chips.resetTop) <= 2, tag + " Filters, Gemfinder, and Clear stay on one row", JSON.stringify({ openTop: chips.openTop, gemTop: chips.gemTop, resetTop: chips.resetTop, openW: chips.open.w }));
     note(chips.open.w < size.width * 0.55, tag + " Filters does not stretch across the row", JSON.stringify(chips.open));
     note(chips.rows.length > 0, tag + " shows active chips", JSON.stringify(chips.rows));
@@ -462,6 +462,65 @@ for (const size of views.filter(item => item.width <= 414)) {
     note(dealt.w + 0.5 >= cardFloor(size), tag + " dealt card stays at least " + cardFloor(size) + "px wide", JSON.stringify(dealt));
     if (dealt.prompt) note(dealt.dismiss, tag + " visible goals prompt can still be dismissed", JSON.stringify(dealt));
   }
+  await page.close();
+}
+
+async function huntAxe(page) {
+  await page.evaluate(source => {
+    if (window.axe) return;
+    const script = document.createElement("script");
+    script.textContent = source;
+    document.documentElement.appendChild(script);
+  }, axeSource);
+  return page.evaluate(async () => {
+    const result = await window.axe.run(document, { resultTypes: ["violations"] });
+    return result.violations.filter(item => item.impact === "serious" || item.impact === "critical").map(item => item.id + " " + item.nodes.slice(0, 2).map(node => (node.target || []).join(" ")).join(" | "));
+  });
+}
+
+for (const size of [
+  { width: 320, height: 700 },
+  { width: 320, height: 568 },
+  { width: 360, height: 780 },
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 }
+]) {
+  const page = await browser.newPage({
+    viewport: { width: size.width, height: size.height },
+    deviceScaleFactor: 1,
+    hasTouch: size.width < 800,
+    isMobile: size.width < 800
+  });
+  page.setDefaultTimeout(25000);
+  page.on("pageerror", err => errors.push(size.width + "x" + size.height + " axe " + String(err && err.message || err).split("\n")[0]));
+  page.on("request", req => {
+    if (/scrydex\.com/i.test(req.url())) errors.push("unexpected Scrydex request " + req.url());
+  });
+  await page.addInitScript(boot);
+  await openHunt(page);
+  const bare = await huntAxe(page);
+  note(!bare.length, size.width + "x" + size.height + " Hunt without filters has no serious or critical axe violations", bare.join(" || "));
+  await page.evaluate(() => {
+    Object.assign(filters, { set: "sv08", rarities: [], era: "", type: "Fire", names: [], artist: "", min: null, max: null, pricePreset: "under10", graded: false, gem: false });
+    saveFilters();
+    paintChips();
+    restart();
+  });
+  await page.waitForFunction(() => document.getElementById("resetFilters") && !document.getElementById("resetFilters").hidden);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const gemName = await page.evaluate(() => {
+    const gem = document.getElementById("gemMode");
+    const hint = document.getElementById("gemModeHint");
+    return {
+      text: (gem.textContent || "").trim(),
+      aria: gem.getAttribute("aria-label") || "",
+      describedby: gem.getAttribute("aria-describedby") || "",
+      hint: hint ? (hint.textContent || "").trim() : ""
+    };
+  });
+  note((!gemName.aria || gemName.aria === gemName.text || gemName.aria.indexOf(gemName.text) === 0) && gemName.describedby === "gemModeHint" && /fly under the radar/.test(gemName.hint), size.width + "x" + size.height + " Gemfinder accessible name matches the visible label", JSON.stringify(gemName));
+  const filtered = await huntAxe(page);
+  note(!filtered.length, size.width + "x" + size.height + " Hunt with filters has no serious or critical axe violations", filtered.join(" || "));
   await page.close();
 }
 

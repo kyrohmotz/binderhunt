@@ -3742,7 +3742,8 @@ function setGemLabel(compact){
   const gem = document.getElementById("gemMode");
   if (!gem) return;
   gem.textContent = compact ? "Gems" : "Gemfinder";
-  gem.setAttribute("aria-label", "Gemfinder. Hand-picked eras and rarities that fly under the radar.");
+  gem.removeAttribute("aria-label");
+  gem.setAttribute("aria-describedby", "gemModeHint");
   gem.title = "Hand-picked eras and rarities that fly under the radar.";
 }
 function controlRowFits(bar){
